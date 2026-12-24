@@ -1,0 +1,76 @@
+# Market assumptions for the discount rate (WACC) in run_dcf.
+#
+# Used when the caller does not supply a value. Every number carries a source and an as_of date, and entries older
+# than the limits in market_assumptions.py (risk-free rate: 60 days, equity risk premium: 400 days) are flagged as stale.
+# To use your own copy instead of this file, set FUNDAMENTALS_MARKET_ASSUMPTIONS=/path/to/your.toml
+#
+# Method (Damodaran):
+#   risk-free rate in a currency = 10-year government bond yield - the government's default spread
+#   equity risk premium (ERP) of a country = mature-market ERP + country risk premium
+# The default spread, country risk premium and ERP come from the country's row in Damodaran's table
+# "Country Default Spreads and Risk Premiums" (ctryprem), https://pages.stern.nyu.edu/~adamodar/ (updated in January and July).
+# The rating-based columns are used throughout (default spread, country risk premium, equity risk premium); keep every row from
+# the same update. The mature-market ERP is not listed in the spreadsheet: it is total ERP minus country risk premium.
+#
+# To add a market:
+#   1. [risk_free.XXX]       the currency's 10-year yield and the country's default spread
+#   2. [erp."Country"]       the country's total ERP (and its country risk premium)
+#   3. [currency_country]    map the currency to that country (used when the profile has no country)
+#   4. [market_index]        the exchange suffix -> Yahoo index symbol used to estimate beta
+
+[risk_free.USD]
+govt_yield = 0.0486
+default_spread = 0.0022
+as_of = 2026-11-06
+source = "10-year US Treasury yield 4.86%, 6 Nov 2026 close (advisorperspectives.com, ycharts.com); default spread: Damodaran ctryprem 1 Jul 2026 (rating-based), United States"
+
+[risk_free.GBP]
+govt_yield = 0.0515
+default_spread = 0.0048
+as_of = 2026-11-06
+source = "UK 10-year gilt yield about 5.15%, 6 Nov 2026 (tradingeconomics.com, approximate); default spread: Damodaran ctryprem 1 Jul 2026 (rating-based), United Kingdom"
+
+[risk_free.INR]
+govt_yield = 0.0740
+default_spread = 0.0175
+as_of = 2026-10-29
+source = "India 10-year G-Sec yield about 7.40%, 29 Oct 2026 (tradingeconomics.com, approximate); default spread: Damodaran ctryprem 1 Jul 2026 (rating-based), India"
+
+[erp."United States"]
+total = 0.0442
+country_risk_premium = 0.0022
+mature = 0.0420
+as_of = 2026-07-01
+source = "Damodaran ctryprem, 1 Jul 2026 (rating-based)"
+
+[erp."United Kingdom"]
+total = 0.0494
+country_risk_premium = 0.0074
+mature = 0.0420
+as_of = 2026-07-01
+source = "Damodaran ctryprem, 1 Jul 2026 (rating-based)"
+
+[erp."India"]
+total = 0.0692
+country_risk_premium = 0.0272
+mature = 0.0420
+as_of = 2026-07-01
+source = "Damodaran ctryprem, 1 Jul 2026 (rating-based)"
+
+[currency_country]
+USD = "United States"
+GBP = "United Kingdom"
+INR = "India"
+
+# Exchange suffix of the Yahoo ticker -> benchmark index for beta. "US" is used for tickers without a suffix.
+[market_index]
+US = "^GSPC"
+".NS" = "^NSEI"
+".BO" = "^BSESN"
+".L" = "^FTSE"
+".T" = "^N225"
+".DE" = "^GDAXI"
+".HK" = "^HSI"
+".TO" = "^GSPTSE"
+".AX" = "^AXJO"
+".PA" = "^FCHI"

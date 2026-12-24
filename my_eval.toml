@@ -1,0 +1,72 @@
+# Example evaluation set: a spread of company types and markets, chosen to exercise the pipeline's edge cases.
+# Copy it, edit it, and run:   uv run eval-harness run my_tickers.toml --out evals/results/baseline
+#
+# COST AND TIME: every ticker runs the four analysts plus a synthesis step, and the valuation analyst evaluates several peers
+# (about 7-10 Yahoo calls each). Start with --limit 3, then scale up. repeats >= 2 is what enables the stability metrics.
+
+[eval]
+name = "baseline"
+repeats = 1               # runs per ticker
+ticker_workers = 1        # tickers at the same time (raise carefully: Bedrock and Yahoo rate limits)
+# max_concurrency = 4     # analysts at once per ticker (default: all four)
+analyst_timeout = 900     # seconds to wait for one analyst
+
+# Optional: fill in YOUR model's price per million tokens to get costs in the report. Nothing is assumed.
+# Filled pricing on Amazon Bedrock for global.anthropic.claude-sonnet-4-6 as of 20-Nov-2026
+[eval.pricing]
+input_per_million = 3.00
+output_per_million = 15.00
+currency = "USD"
+
+[[tickers]]
+ticker = "AAPL"
+group = "US large-cap tech"
+
+[[tickers]]
+ticker = "NVDA"
+group = "US large-cap tech"
+
+[[tickers]]
+ticker = "KO"
+group = "US consumer staples"
+
+[[tickers]]
+ticker = "XOM"
+group = "US energy"
+
+[[tickers]]
+ticker = "RIVN"
+group = "US loss-making growth"
+note = "negative free cash flow: the DCF may be reported as not applicable"
+
+[[tickers]]
+ticker = "JPM"
+group = "US bank"
+note = "banks are not comparable on these metrics: expect low confidence"
+
+[[tickers]]
+ticker = "TCS.NS"
+group = "India"
+
+[[tickers]]
+ticker = "RELIANCE.NS"
+group = "India"
+note = "conglomerate with a common name: a test for the news search"
+
+[[tickers]]
+ticker = "AZN.L"
+group = "UK"
+
+[[tickers]]
+ticker = "7203.T"
+group = "Japan"
+note = "no seeded risk-free or equity risk premium entry for JPY: expect defaulted WACC inputs"
+
+[[tickers]]
+ticker = "SAP.DE"
+group = "Germany"
+
+[[tickers]]
+ticker = "TSM"
+group = "ADR"
+note = "US-dollar quote, New Taiwan dollar statements: expect currency-mismatch handling"
