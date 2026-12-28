@@ -301,7 +301,7 @@ def test_grounding_section(records):
 # ----------------------------- calibration, offsets, overlap, coverage ---------- #
 def test_rating_offsets_are_signed(records):
     r = copy.deepcopy(records[0])
-    r["reports"]["valuation"]["rating"] = "SIGNIFICANTLY UNDERVALUED"          # the rule says SLIGHTLY UNDERVALUED: agent MORE favourable by one notch
+    r["reports"]["valuation"]["agent_rating"] = "SIGNIFICANTLY UNDERVALUED"    # the rule says SLIGHTLY UNDERVALUED: agent MORE favourable by one notch
     r["reports"]["news_sentiment"]["rating"] = "BEARISH"                       # the rule says BULLISH: agent LESS favourable by two notches
     o = m.rating_offsets([r, records[1]])
     assert o["valuation"] == {"compared": 2, "offsets": {"+0": 1, "-1": 1}, "mean": -0.5}

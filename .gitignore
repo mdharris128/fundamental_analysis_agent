@@ -5,6 +5,7 @@ __pycache__/
 .env
 evals/results/
 peer_sets.json
+.cache/
 *.egg-info/
 dist/
 debug.py

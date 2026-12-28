@@ -43,7 +43,8 @@ def risk(rating="ELEVATED", **kw):
 
 
 def val(rating="SLIGHTLY UNDERVALUED", **kw):
-    return va.assess_valuation("NVDA", tva.FakeAgent(tva._draft(rating=rating, **kw), messages=tva._runs()))
+    report = va.assess_valuation("NVDA", tva.FakeAgent(tva._draft(rating=rating, **kw), messages=tva._runs()))
+    return report.model_copy(update={"rating": rating})          # code sets the rating; these tests need to choose it
 
 
 def team(**ratings):
@@ -257,9 +258,12 @@ def test_numeric_token_normalisation(raw, expected):
 
 
 def test_advice_language_is_flagged():
-    b = brief(sdraft(bottom_line="We recommend a buy rating with a price target of 130.", thesis="Share buybacks are funded from cash flow."))
+    b = brief(sdraft(bottom_line="We recommend it: investors should buy.", thesis="Our price target reflects buybacks."))
     flag = next(f for f in b.flags if f.startswith("Advice-like language"))
-    assert "'we recommend'" in flag and "'buy rating'" in flag and "'price target'" in flag and "buybacks" not in flag
+    assert "'we recommend'" in flag and "'investors should buy'" in flag and "'our price target'" in flag and "buybacks" not in flag
+    reported = sdraft(bottom_line="Citi maintains a Buy/Outperform rating and Bank of America cut its price target.",
+                      thesis="One headline read 'Why investors should buy the stock'. Margins should hold near current levels.")
+    assert not any(f.startswith("Advice-like") for f in brief(reported).flags)
     assert not any(f.startswith("Advice-like") for f in brief().flags)
 
 

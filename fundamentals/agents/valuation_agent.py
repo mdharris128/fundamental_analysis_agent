@@ -109,7 +109,8 @@ from the tool outputs after your run). Rating bands for central fair value versu
   downside -10% to -25%: SLIGHTLY OVERVALUED           downside of 25% or more: SIGNIFICANTLY OVERVALUED
 You may move the rating by at most ONE notch if you cite specific evidence (for example heavy terminal-value dependence or
 a thin peer set). Larger departures are flagged and lower confidence. The band is set by the median of the two values with
-equal weight: preferring one method is a reason to lower confidence, not to move further. If neither method produced a value, set rating to
+equal weight: preferring one method is a reason to lower confidence, not to move further. The published rating is set by
+code from the bands; yours is recorded beside it as your own view, so use rating_rationale to say what the bands miss. If neither method produced a value, set rating to
 null with confidence "low".
 Confidence is "high" only if both methods ran with reliable inputs; "medium" if one method is weak; "low" if one method is
 missing and the other is weak, or the data are poor. Do not lower confidence merely because WACC inputs came from the table,
@@ -236,6 +237,10 @@ class PeerRun(BaseModel):
 
 
 class ValuationAssessment(ValuationAgentDraft):
+    """`rating` is set by code from the fair-value bands; the agent's own view is kept in agent_rating / agent_commentary."""
+
+    agent_rating: Optional[ValuationRating] = None
+    agent_commentary: str = ""
     ticker: str
     as_of: str
     model_id: str
@@ -249,6 +254,9 @@ class ValuationAssessment(ValuationAgentDraft):
 
 
 # ----------------------------- numbers from tool output ---------------------- #
+METHOD_GAP = 0.5      # DCF and peer upsides this far apart: the average between them means little
+
+
 def mechanical_rating(upside: float) -> str:
     if upside >= 0.25:
         return RATINGS[0]
@@ -409,8 +417,8 @@ def _finalize(draft: ValuationAgentDraft, ticker: str, called: list[str], model_
         diff = abs(RATINGS.index(draft.rating) - RATINGS.index(numbers.mechanical_rating))
         alignment = "agrees" if diff == 0 else "adjusted_one_notch" if diff == 1 else "diverges"
         if alignment == "diverges":
-            flags.append(f"Rating {draft.rating} is {diff} notches from the mechanical rating {numbers.mechanical_rating} "
-                         f"(implied upside {numbers.implied_upside:+.1%}); treat it with caution.")
+            flags.append(f"The analyst's own view, {draft.rating}, is {diff} notches from the mechanical rating "
+                         f"{numbers.mechanical_rating} (implied upside {numbers.implied_upside:+.1%}), which is the rating shown.")
             confidence = _lower(confidence)
     weak = numbers.wacc_defaults_used + numbers.wacc_stale_inputs
     if weak and numbers.wacc_rating_spread:
@@ -418,12 +426,26 @@ def _finalize(draft: ValuationAgentDraft, ticker: str, called: list[str], model_
         confidence = _cap(confidence, cap)
         flags.append(f"WACC input(s) {', '.join(weak)} are defaulted or stale, and the mechanical rating moves "
                      f"{numbers.wacc_rating_spread} notch(es) across a +/-1 point WACC range, so confidence is capped at {cap}.")
-    rating, rationale = draft.rating, draft.rating_rationale
+    rating, rationale = numbers.mechanical_rating, draft.rating_rationale
+    if rating:
+        rationale = (f"Set by code from the fair-value bands: central value {_money(numbers.fair_value_central, numbers.currency)} against "
+                     f"a price of {_money(numbers.price, numbers.currency)} ({numbers.implied_upside:+.1%}).")
+        if draft.rating != rating:
+            rationale += f" The analyst's own view was {draft.rating or 'not to rate the stock'}."
+        if draft.rating is None:
+            confidence = "low"
+        if numbers.dcf_comparable and numbers.dcf_base is not None and numbers.peers_mid is not None and numbers.price:
+            dcf_up, peer_up = numbers.dcf_base / numbers.price - 1, numbers.peers_mid / numbers.price - 1
+            if abs(dcf_up - peer_up) >= METHOD_GAP:
+                confidence = "low"
+                flags.append(f"The two methods disagree widely (DCF {dcf_up:+.1%}, peers {peer_up:+.1%} against the price), "
+                             "so the rating rests on an average of very different values.")
     if numbers.fair_value_central is None:
         confidence = "low"
-        if rating:
-            flags.append(f"A rating was given but no fair-value range could be computed from the tool outputs, so {rating} was removed.")
-            rating, rationale = None, "No rating: neither method produced a value comparable with the share price."
+        rating = None
+        if draft.rating:
+            flags.append(f"A rating was given but no fair-value range could be computed from the tool outputs, so {draft.rating} was removed.")
+            rationale = "No rating: neither method produced a value comparable with the share price."
     if numbers.price and not numbers.dcf_comparable:
         flags.append("The DCF value is in a different currency from the share price, so it was excluded from the fair-value range.")
 
@@ -435,7 +457,7 @@ def _finalize(draft: ValuationAgentDraft, ticker: str, called: list[str], model_
 
     return ValuationAssessment(
         **draft.model_dump(exclude={"data_gaps", "confidence", "rating", "rating_rationale"}), data_gaps=gaps, confidence=confidence,
-        rating=rating, rating_rationale=rationale,
+        rating=rating, rating_rationale=rationale, agent_rating=draft.rating, agent_commentary=draft.rating_rationale,
         ticker=ticker, as_of=pd.Timestamp.now(tz="UTC").isoformat(), model_id=model_id, tools_called=called,
         numbers=numbers, peer_runs=peer_runs, dcf_runs=sum(r.name == "run_dcf" for r in runs),
         rating_alignment=alignment, flags=flags, usage=usage,  # type: ignore[arg-type]
@@ -500,7 +522,8 @@ def _implied(implied: Optional[float], model: Optional[float], status: Optional[
 def to_markdown(a: ValuationAssessment) -> str:
     n, cur = a.numbers, a.numbers.currency
     lines = [f"# Valuation: {a.ticker}", "", f"**Rating: {a.rating or 'NOT DETERMINED'}** (confidence: {a.confidence})", "",
-             a.rating_rationale, "", "## Summary", "", a.summary, "", f"_{a.business_context}_", "",
+             a.rating_rationale, "", *([f"**Analyst's view ({a.agent_rating or 'no rating'}):** {a.agent_commentary}", ""] if a.agent_commentary else []),
+             "## Summary", "", a.summary, "", f"_{a.business_context}_", "",
              "## Fair-value range (computed by code from tool output)", "",
              "| | Value per share |", "|---|---|",
              f"| Current price | {_money(n.price, cur)} |",

@@ -53,9 +53,11 @@ def to_markdown(s: dict[str, Any]) -> str:
     else:
         t = use["per_run_tokens"]
         L += [f"Per run: {num(t['total']['mean'], 0)} tokens on average ({num(t['input']['mean'], 0)} in, {num(t['output']['mean'], 0)} out), "
-              f"p95 {num(t['total']['p95'], 0)}. {use['runs_missing_usage']} run(s) had a step without recorded usage.", ""]
-        L += table(["Step", "Input (mean)", "Output (mean)", "Total (mean)", "Model calls (mean)", "Share of tokens"],
-                   [[n, num(v["input_mean"], 0), num(v["output_mean"], 0), num(v["total_mean"], 0), num(v["model_calls_mean"]), pct(v["share_of_total_tokens"])]
+              f"p95 {num(t['total']['p95'], 0)}. {use['runs_missing_usage']} run(s) had a step without recorded usage.", "",
+              f"Prompt cache per run: {num(t['cache_read']['mean'], 0)} tokens read, {num(t['cache_write']['mean'], 0)} written. "
+              "Input excludes both; Total includes them.", ""]
+        L += table(["Step", "Input (mean)", "Cache read", "Cache write", "Output (mean)", "Total (mean)", "Model calls (mean)", "Share of tokens"],
+                   [[n, num(v["input_mean"], 0), num(v["cache_read_mean"], 0), num(v["cache_write_mean"], 0), num(v["output_mean"], 0), num(v["total_mean"], 0), num(v["model_calls_mean"]), pct(v["share_of_total_tokens"])]
                     for n, v in use["steps"].items()])
         c = use["cost"]
         L += [f"Cost per run: mean {num(c['per_run']['mean'], 4)} {c['currency']}, p95 {num(c['per_run']['p95'], 4)}; total {num(c['total'], 4)} {c['currency']}. _{c['note']}._", ""] if c else \

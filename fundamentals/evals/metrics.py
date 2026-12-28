@@ -30,6 +30,7 @@ FLAG_PATTERNS: list[tuple[str, re.Pattern]] = [(name, re.compile(pattern, re.I))
     ("tool_not_called", r"was not called, so this assessment"),
     ("news_call_failed", r"news call for tab .* failed"),
     ("rating_diverges", r"notches from the mechanical rating"),
+    ("methods_disagree", r"two methods disagree widely"),
     ("unverified_articles", r"not returned by the tool"),
     ("injection_excluded", r"instruction-like text aimed at an AI"),
     ("thin_news_evidence", r"evidence is thin"),
@@ -136,10 +137,11 @@ def _run_usage(rec: dict) -> tuple[dict[str, dict], int]:
 
 def usage_and_cost(records: list[dict], pricing: Optional[Pricing]) -> dict[str, Any]:
     ok = _ok(records)
-    per_step: dict[str, dict[str, list[int]]] = {n: {"in": [], "out": [], "total": [], "calls": []} for n in (*ANALYSTS, "synthesis")}
+    per_step: dict[str, dict[str, list[int]]] = {n: {"in": [], "out": [], "total": [], "calls": [], "read": [], "write": []} for n in (*ANALYSTS, "synthesis")}
     totals_in: list[int] = []
     totals_out: list[int] = []
     totals_all: list[int] = []
+    totals_cache: list[tuple[int, int]] = []          # (read, write), aligned with the lists above
     runs_missing = 0
     for rec in ok:
         used, missing = _run_usage(rec)
@@ -149,10 +151,13 @@ def usage_and_cost(records: list[dict], pricing: Optional[Pricing]) -> dict[str,
             per_step[name]["out"].append(u.get("output_tokens", 0))
             per_step[name]["total"].append(u.get("total_tokens", 0))
             per_step[name]["calls"].append(u.get("model_calls", 0))
+            per_step[name]["read"].append(u.get("cache_read_tokens", 0))
+            per_step[name]["write"].append(u.get("cache_write_tokens", 0))
         if used:
             totals_in.append(sum(u.get("input_tokens", 0) for u in used.values()))
             totals_out.append(sum(u.get("output_tokens", 0) for u in used.values()))
             totals_all.append(sum(u.get("total_tokens", 0) for u in used.values()))
+            totals_cache.append((sum(u.get("cache_read_tokens", 0) for u in used.values()), sum(u.get("cache_write_tokens", 0) for u in used.values())))
     if not totals_all:
         reports = [rep for rec in ok for rep in _reports(rec).values()] + [rec["brief"] for rec in ok]
         has_field = any("usage" in rep for rep in reports)
@@ -169,15 +174,19 @@ def usage_and_cost(records: list[dict], pricing: Optional[Pricing]) -> dict[str,
                 "note": f"no token usage was recorded in these runs: {why}."}
     result: dict[str, Any] = {
         "available": True, "runs_missing_usage": runs_missing,
-        "per_run_tokens": {"input": stats(totals_in), "output": stats(totals_out), "total": stats(totals_all)},
+        "per_run_tokens": {"input": stats(totals_in), "output": stats(totals_out), "total": stats(totals_all),
+                           "cache_read": stats([r for r, _ in totals_cache]), "cache_write": stats([w for _, w in totals_cache])},
         "steps": {n: {"input_mean": mean(v["in"]), "output_mean": mean(v["out"]), "total_mean": mean(v["total"]), "model_calls_mean": mean(v["calls"]),
+                      "cache_read_mean": mean(v["read"]), "cache_write_mean": mean(v["write"]),
                       "share_of_total_tokens": rate(sum(v["total"]), sum(totals_all))} for n, v in per_step.items() if v["total"]},
         "cost": None,
     }
     if pricing:
-        costs = [(i * pricing.input_per_million + o * pricing.output_per_million) / 1e6 for i, o in zip(totals_in, totals_out)]
+        # Bedrock reports cached tokens separately from input: a write costs 1.25x the input price, a read 0.1x.
+        costs = [((i + 1.25 * w + 0.1 * r) * pricing.input_per_million + o * pricing.output_per_million) / 1e6
+                 for i, o, (r, w) in zip(totals_in, totals_out, totals_cache)]
         result["cost"] = {"currency": pricing.currency, "per_run": stats(costs, digits=5), "total": round(sum(costs), 4),
-                          "note": "model tokens only; data APIs (Tavily, Yahoo) are not included; cached tokens are priced as normal input"}
+                          "note": "model tokens only; data APIs (Tavily, Yahoo) are not included; cache writes are priced at 1.25x input and cache reads at 0.1x"}
     return result
 
 
@@ -401,11 +410,12 @@ def rating_offsets(records: list[dict]) -> dict[str, Any]:
         offsets = []
         for rec in _ok(records):
             rep = _reports(rec).get(name)
-            if not rep or not rep.get("rating"):
+            view = (rep or {}).get("agent_rating", (rep or {}).get("rating"))   # the agent's view; older runs have only rating
+            if not view:
                 continue
             mech = locate(rep)
-            if mech in ORDER[name] and rep["rating"] in ORDER[name]:
-                offsets.append(ORDER[name].index(rep["rating"]) - ORDER[name].index(mech))
+            if mech in ORDER[name] and view in ORDER[name]:
+                offsets.append(ORDER[name].index(view) - ORDER[name].index(mech))
         out[name] = {"compared": len(offsets), "offsets": dict(sorted(Counter(f"{o:+d}" for o in offsets).items())), "mean": mean(offsets)}
     return out
 

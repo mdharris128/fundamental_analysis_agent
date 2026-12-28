@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -41,6 +42,10 @@ def build_agent(
     kwargs: dict[str, Any] = {}
     if not verbose:
         kwargs["callback_handler"] = None  # no streaming prints to stdout
+    # A cache point after the system prompt caches it and the tool definitions (they precede it in the request). Messages are
+    # deliberately not cached: with one or two calls per agent, most of what would be written is never read back.
+    if os.environ.get("FUNDAMENTALS_PROMPT_CACHE", "1") != "0":
+        system_prompt = [{"text": system_prompt}, {"cachePoint": {"type": "default"}}]  # type: ignore[assignment]
     return Agent(model=model, system_prompt=system_prompt, tools=tools, name=name, description=description, **kwargs)
 
 

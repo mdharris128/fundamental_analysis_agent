@@ -90,3 +90,50 @@ def test_ebitda_is_rebuilt_only_when_missing():
     assert filled({"ebit": 10.0, "depreciation_amortization": 2.0, "ebitda": float("nan")}) == (True, 12.0)
     assert filled({"ebit": 10.0, "depreciation_amortization": 2.0, "ebitda": 15.0}) == (False, 15.0)
     assert filled({"ebit": 10.0}) == (False, None)
+
+
+def test_code_sets_the_valuation_rating_and_keeps_the_agents_view():
+    from fundamentals import test_valuation_agent as tva
+
+    report = va.assess_valuation("NVDA", tva.FakeAgent(tva._draft(rating="SIGNIFICANTLY OVERVALUED"), messages=tva._runs()))
+    assert report.rating == report.numbers.mechanical_rating != "SIGNIFICANTLY OVERVALUED"
+    assert report.agent_rating == "SIGNIFICANTLY OVERVALUED" and "own view was SIGNIFICANTLY OVERVALUED" in report.rating_rationale
+
+
+def test_cached_analysts_and_brief_are_not_recomputed(tmp_path, monkeypatch):
+    from fundamentals import test_synthesis_agent as ts
+    from fundamentals.agents import pipeline
+    from fundamentals.cache import ReportCache
+
+    monkeypatch.setenv("FUNDAMENTALS_PEER_SETS", str(tmp_path / "peers.json"))
+    calls, now = [], [1_000_000.0]
+    team = ts.team()
+    runners = {n: (lambda t, n=n: calls.append(n) or team[n]) for n in team}
+    written = ts.brief()
+    monkeypatch.setattr(pipeline, "synthesize", lambda *a, **k: calls.append("brief") or written)
+
+    def run(**kw):
+        calls.clear()
+        cache = ReportCache(tmp_path / "c", clock=lambda: now[0], **kw)
+        result = pipeline.run_pipeline("NVDA", runners=runners, cache=cache)
+        return sorted(calls), result
+
+    assert len(run()[0]) == 5
+    again, result = run()
+    assert again == [] and result.reports["valuation"].rating == team["valuation"].rating and result.brief.thesis == written.thesis
+    now[0] += 4 * 3600                                       # news (3h) has expired, the rest have not
+    assert run()[0] == ["news_sentiment"]
+    assert len(run(refresh=True)[0]) == 5
+
+
+def test_cache_tokens_are_reported_and_priced_for_the_right_runs():
+    from fundamentals.evals import metrics, report
+    from fundamentals.evals.config import Pricing
+
+    usage = {"input_tokens": 1000, "output_tokens": 0, "total_tokens": 3000, "cache_read_tokens": 2000, "cache_write_tokens": 0, "model_calls": 1}
+    ok = {"status": "ok", "reports": {"risk": {"usage": usage}}, "brief": {"headline": "h"}}
+    failed = {"status": "failed", "reports": {"risk": {"usage": {**usage, "cache_read_tokens": 10**9}}}, "brief": None}
+    u = metrics.usage_and_cost([failed, ok], Pricing(1.0, 1.0, "USD"))
+    assert u["per_run_tokens"]["cache_read"]["mean"] == 2000 and u["steps"]["risk"]["cache_read_mean"] == 2000
+    assert u["cost"]["total"] == pytest.approx((1000 + 0.1 * 2000) / 1e6, abs=1e-4)
+    assert report

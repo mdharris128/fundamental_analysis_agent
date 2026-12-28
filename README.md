@@ -168,6 +168,15 @@ ignored.
   from `[terminal_growth.XXX]` in `market_assumptions.toml` (judgement values, capped at the risk-free rate).
 * **Figures in the brief** are written by the synthesis agent as references and filled in by code, with one repair attempt.
 
+## Ratings, caching and cost
+
+* **Valuation rating** is set by code from the fair-value bands. The agent's own view is shown beside it. When the DCF and
+  peer values are far apart, confidence is low and the brief says so.
+* **Result cache** (`investment-brief` only; the evaluation harness always runs fresh): news is reused for 3 hours, valuation
+  for 6, financial health and risk for 24; the brief is reused while its analyst reports are unchanged. A large price move
+  inside those hours is not noticed. `--refresh` recomputes, `--no-cache` ignores the cache, `--max-age=HOURS` tightens it.
+* **Prompt caching** covers each agent's system prompt and tool definitions. `FUNDAMENTALS_PROMPT_CACHE=0` turns it off.
+
 ## Evaluation harness
 
 Runs a set of tickers through the full pipeline (optionally several times each), keeps every run as a JSON artifact, and reports
