@@ -158,6 +158,16 @@ frees its slot for the others. A worker thread cannot be killed, so the abandone
 ignored.
 
 
+## Comparable results across runs
+
+* **Peer sets** are saved per ticker in `peer_sets.json` (or `$FUNDAMENTALS_PEER_SETS`) after the first valuation and reused
+  unchanged. Review and edit the file; delete an entry to have the agent choose again. `--peers` bypasses it.
+* **One listing only:** tool results for any ticker other than the target are ignored. If nothing is comparable with the share
+  price (for example statements in another currency), the valuation rating is null.
+* **DCF horizon and terminal growth:** 10 years when starting growth is above terminal growth, else 5. Terminal growth comes
+  from `[terminal_growth.XXX]` in `market_assumptions.toml` (judgement values, capped at the risk-free rate).
+* **Figures in the brief** are written by the synthesis agent as references and filled in by code, with one repair attempt.
+
 ## Evaluation harness
 
 Runs a set of tickers through the full pipeline (optionally several times each), keeps every run as a JSON artifact, and reports

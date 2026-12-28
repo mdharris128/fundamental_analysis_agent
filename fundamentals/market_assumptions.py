@@ -51,12 +51,21 @@ class Erp:
 
 
 @dataclass(frozen=True)
+class TerminalGrowth:
+    currency: str
+    rate: float
+    as_of: date
+    source: str
+
+
+@dataclass(frozen=True)
 class Table:
     risk_free: dict[str, RiskFree]
     erp: dict[str, Erp]
     currency_country: dict[str, str]
     market_index: dict[str, str]
     path: Path
+    terminal_growth: dict[str, TerminalGrowth]
 
 
 def today() -> date:  # separate function so tests can pin the date
@@ -116,7 +125,13 @@ def _parse(raw: dict[str, Any], path: Path) -> Table:
         if country not in erp:
             raise _fail(f"currency_country.{cur}", f"country '{country}' has no [erp.\"{country}\"] entry")
     market_index = {str(k).upper(): str(v) for k, v in (raw.get("market_index") or {}).items()}
-    return Table(risk_free, erp, currency_country, market_index, path)
+    growth: dict[str, TerminalGrowth] = {}
+    for cur, e in (raw.get("terminal_growth") or {}).items():
+        where = f"terminal_growth.{cur}"
+        rate = _number(e, "rate", where, 0.0, 0.08)
+        as_of, source = _meta(e, where)
+        growth[cur.upper()] = TerminalGrowth(cur.upper(), rate, as_of, source)  # type: ignore[arg-type]
+    return Table(risk_free, erp, currency_country, market_index, path, growth)
 
 
 def load_table(path: Optional[Path | str] = None) -> Table:
@@ -144,6 +159,10 @@ def load_table(path: Optional[Path | str] = None) -> Table:
 # ----------------------------- lookups ------------------------------------- #
 def risk_free_for(currency: Optional[str], table: Optional[Table] = None) -> Optional[RiskFree]:
     return (table or load_table()).risk_free.get((currency or "").upper()) if currency else None
+
+
+def terminal_growth_for(currency: Optional[str], table: Optional[Table] = None) -> Optional[TerminalGrowth]:
+    return (table or load_table()).terminal_growth.get((currency or "").upper()) if currency else None
 
 
 def erp_for(country: Optional[str], currency: Optional[str], table: Optional[Table] = None) -> Optional[Erp]:

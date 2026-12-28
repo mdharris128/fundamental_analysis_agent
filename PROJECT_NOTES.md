@@ -114,6 +114,13 @@ Findings to act on (hypotheses, not confirmed):
   Re-check with `eval-harness report`. If ungrounded stays high: have the synthesis agent reference report figures by id and let code fill in values.
 - The saved runs have no token usage: they were produced by agent code from before usage capture. Re-run a few tickers to get costs.
 
+## Changes after the baseline (verified offline only)
+- Figure checker bug fixed (escaped currency symbols, "billion"/"trillion"): the baseline re-checks at 7/36 flagged, not 31/36.
+- Synthesis uses figure references ({F12}) with one repair pass. Peer sets saved in peer_sets.json. Other listings ignored.
+- DCF: horizon 10 when growth > terminal growth, else 5; per-currency terminal growth. On reconstructed baseline inputs this
+  raises DCF values but changes few ratings: valuation still leans overvalued.
+- Next: run a new baseline (evals/results/v2); FX conversion for AZN.L and TSM (now unrated); decide whether code owns the rating.
+
 ## Open items (suggested order)
 1. Rebuild the report on the baseline and read the new sections (free). 2. Valuation fix after reading calibration.
 3. Bank/insurer guard (DCF not applicable, confidence cap) and null valuation rating when no comparable numbers exist.

@@ -57,6 +57,38 @@ mature = 0.0420
 as_of = 2026-07-01
 source = "Damodaran ctryprem, 1 Jul 2026 (rating-based)"
 
+# Long-run nominal growth after the forecast, per currency: inflation anchor plus a little real growth. These are judgement
+# calls, not market data. The DCF never uses a value above the same currency's risk-free rate.
+[terminal_growth.USD]
+rate = 0.025
+as_of = 2026-12-23
+source = "Judgement: US Federal Reserve 2% inflation target plus 0.5% real growth"
+
+[terminal_growth.GBP]
+rate = 0.025
+as_of = 2026-12-23
+source = "Judgement: Bank of England 2% inflation target plus 0.5%"
+
+[terminal_growth.EUR]
+rate = 0.02
+as_of = 2026-12-23
+source = "Judgement: European Central Bank 2% inflation target, no real growth premium"
+
+[terminal_growth.INR]
+rate = 0.05
+as_of = 2026-12-23
+source = "Judgement: RBI 4% CPI target (renewed 25 Mar 2026, to Mar 2031) plus 1% real growth"
+
+[terminal_growth.JPY]
+rate = 0.01
+as_of = 2026-12-23
+source = "Judgement: Bank of Japan 2% target, discounted for low realised growth"
+
+[terminal_growth.TWD]
+rate = 0.02
+as_of = 2026-12-23
+source = "Judgement: Taiwan: about 2% long-run inflation"
+
 [currency_country]
 USD = "United States"
 GBP = "United Kingdom"

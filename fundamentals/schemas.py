@@ -60,7 +60,7 @@ class RatiosRequest(TickerRequest):
 class DCFRequest(RatiosRequest):
     """Arguments for run_dcf. Overrides apply to the BASE scenario; bear/bull are derived from it."""
 
-    horizon_years: int = Field(5, ge=3, le=10, description="Explicit forecast years before the terminal value.")
+    horizon_years: Optional[int] = Field(None, ge=3, le=10, description="Explicit forecast years before the terminal value. Leave unset: 10 when growth starts above terminal growth, else 5.")
     wacc: Optional[float] = Field(
         None, gt=0.02, lt=0.30,
         description="Discount rate as a decimal (0.09 = 9%). If omitted it is built from CAPM inputs below.",

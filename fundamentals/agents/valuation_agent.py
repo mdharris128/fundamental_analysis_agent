@@ -23,9 +23,11 @@ import pandas as pd
 from pydantic import BaseModel, Field, model_validator
 from strands import Agent
 
+from ..peer_store import PeerStore
 from ..statements import normalize_ticker
 from ._common import (MODEL_ID, REGION, AgentError, ToolRun, apply_tool_coverage, build_agent, extract_tool_runs,
                       model_id_of, run_structured_with_usage, Usage)
+from ..peers import MIN_PEERS
 from .strands_tools import compute_peer_valuation, get_company_profile, run_dcf
 
 VALUATION_TOOLS = ("get_company_profile", "run_dcf", "compute_peer_valuation")
@@ -49,11 +51,16 @@ follow from explicit assumptions; it is not a price forecast. You give no invest
 ## Procedure
 1. get_company_profile(ticker): understand the business (what it sells, sector, industry, size, country, currency).
    If it fails, say so under data_gaps and rely on what the ticker clearly is, with lower confidence.
+Always pass the target ticker exactly as given to run_dcf and compute_peer_valuation. Never substitute another listing
+(an ADR, a home-market share) to get round a currency mismatch: report the method as not_available instead.
+
 2. Choose 4-8 peers and explain why (see "Choosing peers"). If the caller suggested peers, evaluate those first and
    keep or drop each with a reason; you may add others.
 3. compute_peer_valuation(ticker, peers). Check `peers_used`, `peers_failed`, each multiple's `n` (medians need 3+) and
    `warnings`. If fewer than 3 peers loaded or a multiple has n < 3, replace failed or unusable peers and call it again.
-   At most 2 extra rounds. Each call evaluates every listed peer (slow): never exceed 10 peers in a call.
+   At most 2 extra rounds. Your last call must contain exactly the peers you list in peer_selection.
+   If the request gives a SAVED PEER SET, call it once with exactly that list: do not add, drop or replace peers, even if some
+   multiples have few values (say so under caveats). Each call evaluates every listed peer (slow): never exceed 10 peers in a call.
 4. run_dcf(ticker): first with defaults (assumptions derived from the company's history; beta is estimated from price
    history, and the risk-free rate and equity risk premium come from a maintained table by currency and country). Read
    `assumptions_origin`, `wacc.inputs_origin`, `wacc.defaults_used`, `wacc.stale_inputs`, `wacc_sensitivity`, `reverse_dcf`
@@ -101,7 +108,8 @@ from the tool outputs after your run). Rating bands for central fair value versu
   between -10% and +10%: FAIRLY VALUED
   downside -10% to -25%: SLIGHTLY OVERVALUED           downside of 25% or more: SIGNIFICANTLY OVERVALUED
 You may move the rating by at most ONE notch if you cite specific evidence (for example heavy terminal-value dependence or
-a thin peer set). Larger departures are flagged and lower confidence. If neither method produced a value, set rating to
+a thin peer set). Larger departures are flagged and lower confidence. The band is set by the median of the two values with
+equal weight: preferring one method is a reason to lower confidence, not to move further. If neither method produced a value, set rating to
 null with confidence "low".
 Confidence is "high" only if both methods ran with reliable inputs; "medium" if one method is weak; "low" if one method is
 missing and the other is weak, or the data are poor. Do not lower confidence merely because WACC inputs came from the table,
@@ -264,8 +272,16 @@ def _num(x: Any) -> Optional[float]:
     return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else None
 
 
-def compute_numbers(runs: list[ToolRun]) -> ValuationNumbers:
+def _ticker_of(run: ToolRun) -> str:
+    return str(run.input.get("ticker") or "").strip().upper()
+
+
+def compute_numbers(runs: list[ToolRun], ticker: Optional[str] = None, peer_set: Optional[list[str]] = None) -> ValuationNumbers:
     """Fair-value range and mechanical rating from the last successful run_dcf and compute_peer_valuation results."""
+    if ticker:                                           # results for any other listing or company never count
+        runs = [r for r in runs if _ticker_of(r) in ("", ticker)]
+    if peer_set and any(_matches(r, peer_set) for r in runs):
+        runs = [r for r in runs if r.name != "compute_peer_valuation" or _matches(r, peer_set)]
     dcf, peers = _last_ok(runs, "run_dcf"), _last_ok(runs, "compute_peer_valuation")
     n = ValuationNumbers(price=_num((peers or {}).get("price")) or _num((dcf or {}).get("price")),
                          currency=(peers or {}).get("currency") or (dcf or {}).get("currency"))
@@ -335,6 +351,12 @@ def _cap(confidence: str, cap: str) -> str:
     return cap if order[confidence] > order[cap] else confidence
 
 
+def _matches(run: ToolRun, peer_set: list[str]) -> bool:
+    """A successful peer call that asked for exactly this set."""
+    requested = {str(p).strip().upper() for p in run.input.get("peers") or []}
+    return run.name == "compute_peer_valuation" and bool(run.output and run.output.get("ok")) and requested == set(peer_set)
+
+
 def _peer_runs(runs: list[ToolRun]) -> list[PeerRun]:
     out: list[PeerRun] = []
     for r in runs:
@@ -371,10 +393,16 @@ def build_valuation_agent(
 
 
 def _finalize(draft: ValuationAgentDraft, ticker: str, called: list[str], model_id: str, runs: list[ToolRun],
-              usage: Optional[Usage] = None) -> ValuationAssessment:
-    numbers, peer_runs = compute_numbers(runs), _peer_runs(runs)
+              usage: Optional[Usage] = None, peer_set: Optional[list[str]] = None) -> ValuationAssessment:
+    numbers, peer_runs = compute_numbers(runs, ticker, peer_set), _peer_runs([r for r in runs if _ticker_of(r) in ("", ticker)])
     gaps, confidence = apply_tool_coverage(draft.data_gaps, draft.confidence, VALUATION_TOOLS, called)
     flags: list[str] = []
+
+    others = sorted({_ticker_of(r) for r in runs if r.name in ("run_dcf", "compute_peer_valuation")} - {"", ticker})
+    if others:
+        flags.append(f"Ignored tool results for another ticker ({', '.join(others)}): only {ticker} is being valued.")
+    if peer_set and not any(_matches(r, peer_set) for r in runs if _ticker_of(r) in ("", ticker)):
+        flags.append("The saved peer set was not evaluated as given, so this result is not comparable with earlier runs.")
 
     alignment = "not_checkable"
     if draft.rating and numbers.mechanical_rating:
@@ -390,9 +418,12 @@ def _finalize(draft: ValuationAgentDraft, ticker: str, called: list[str], model_
         confidence = _cap(confidence, cap)
         flags.append(f"WACC input(s) {', '.join(weak)} are defaulted or stale, and the mechanical rating moves "
                      f"{numbers.wacc_rating_spread} notch(es) across a +/-1 point WACC range, so confidence is capped at {cap}.")
-    if draft.rating and numbers.fair_value_central is None:
-        flags.append("A rating was given but no fair-value range could be computed from the tool outputs.")
+    rating, rationale = draft.rating, draft.rating_rationale
+    if numbers.fair_value_central is None:
         confidence = "low"
+        if rating:
+            flags.append(f"A rating was given but no fair-value range could be computed from the tool outputs, so {rating} was removed.")
+            rating, rationale = None, "No rating: neither method produced a value comparable with the share price."
     if numbers.price and not numbers.dcf_comparable:
         flags.append("The DCF value is in a different currency from the share price, so it was excluded from the fair-value range.")
 
@@ -403,7 +434,8 @@ def _finalize(draft: ValuationAgentDraft, ticker: str, called: list[str], model_
         flags.append(f"Peers listed in peer_selection but never successfully evaluated by the tools: {', '.join(unverified)}.")
 
     return ValuationAssessment(
-        **draft.model_dump(exclude={"data_gaps", "confidence"}), data_gaps=gaps, confidence=confidence,
+        **draft.model_dump(exclude={"data_gaps", "confidence", "rating", "rating_rationale"}), data_gaps=gaps, confidence=confidence,
+        rating=rating, rating_rationale=rationale,
         ticker=ticker, as_of=pd.Timestamp.now(tz="UTC").isoformat(), model_id=model_id, tools_called=called,
         numbers=numbers, peer_runs=peer_runs, dcf_runs=sum(r.name == "run_dcf" for r in runs),
         rating_alignment=alignment, flags=flags, usage=usage,  # type: ignore[arg-type]
@@ -417,12 +449,15 @@ def assess_valuation(
     peers: Optional[list[str]] = None,
     dcf_inputs: Optional[dict[str, float]] = None,
     today: Optional[date] = None,
+    peer_store: Optional[PeerStore] = None,
 ) -> ValuationAssessment:
     """Run the ValuationAgent on a ticker and return a validated assessment.
 
     peers: optional caller-suggested peers (the agent evaluates them first and still justifies keeping or dropping each).
     dcf_inputs: optional DCF inputs the agent must pass to run_dcf unchanged (keys: wacc, terminal_growth, risk_free_rate,
     equity_risk_premium, beta, revenue_growth_start, fcff_margin_target), as decimals.
+    peer_store: if given (and no peers are suggested), a ticker's saved peer set is reused unchanged; on its first run the
+    set the agent evaluated is saved. This keeps the peer-implied value comparable between runs.
     A reused agent's conversation history is cleared first. Raises ValuationAgentError on model or output failure.
     """
     ticker = normalize_ticker(ticker)
@@ -433,12 +468,20 @@ def assess_valuation(
     if peers:
         suggested = ", ".join(dict.fromkeys(normalize_ticker(p) for p in peers))
         prompt += f" The caller suggests these peers: {suggested}. Evaluate them first and justify keeping or dropping each."
+    saved = peer_store.get(ticker) if peer_store and not peers else None
+    if saved:
+        prompt += f" SAVED PEER SET: {', '.join(saved)}."
     if dcf_inputs:
         prompt += (" The caller supplied these DCF inputs (decimals); pass them to run_dcf unchanged and describe them as "
                    "user-supplied: " + ", ".join(f"{k}={v}" for k, v in dcf_inputs.items()) + ".")
     agent = agent or build_valuation_agent()
     draft, called, usage = run_structured_with_usage(agent, prompt, ValuationAgentDraft, label="valuation assessment", error_cls=ValuationAgentError)
-    return _finalize(draft, ticker, called, model_id_of(agent), extract_tool_runs(getattr(agent, "messages", [])), usage)
+    result = _finalize(draft, ticker, called, model_id_of(agent), extract_tool_runs(getattr(agent, "messages", [])), usage, saved)
+    if peer_store and not peers and not saved and result.numbers.peers_mid is not None:   # never pin a set that gave no value
+        used = next((r.used for r in reversed(result.peer_runs) if r.ok), [])
+        if len(used) >= MIN_PEERS:
+            peer_store.save(ticker, used)
+    return result
 
 
 # ----------------------------- presentation ---------------------------------- #
@@ -503,7 +546,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 2
     peers = next((a.split("=", 1)[1].split(",") for a in args if a.startswith("--peers=")), None)
     try:
-        a = assess_valuation(pos[0], build_valuation_agent(verbose="-v" in args), peers=peers)
+        a = assess_valuation(pos[0], build_valuation_agent(verbose="-v" in args), peers=peers, peer_store=PeerStore())
     except (ValuationAgentError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

@@ -27,7 +27,7 @@ def rebuild(rec: dict[str, Any]) -> Optional[tuple[sa.SynthesisDraft, dict]]:
         bundle = sa.build_bundle(
             rec["ticker"], analysts, rec.get("errors") or {}, [sa.Signal(**s) for s in brief["signals"]],
             [sa.Conflict(**c) for c in brief["conflicts"]], brief["agreement"], date.fromisoformat(str(brief["as_of"])[:10]))
-        return sa.SynthesisDraft.model_validate(brief), bundle
+        return sa.InvestmentBrief.model_validate(brief), bundle
     except Exception:                                  # an artifact from an older version of the models: skip it, don't crash the report
         return None
 

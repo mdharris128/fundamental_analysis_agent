@@ -208,6 +208,16 @@ def _ttm_inputs(inc: pd.DataFrame, bs: pd.DataFrame, cf: pd.DataFrame) -> tuple[
     return Inputs("ttm", inc.index[0].date(), bs.index[0].date(), flows, bs.iloc[0].to_dict(), prior), ""
 
 
+def _fill_ebitda(inputs: Inputs) -> bool:
+    """Yahoo stopped sending EBITDA (December 2026): rebuild it as EBIT + depreciation & amortization."""
+    f = inputs.flows
+    ebit, da = f.get("ebit"), f.get("depreciation_amortization")
+    if pd.notna(f.get("ebitda")) or pd.isna(ebit) or pd.isna(da):
+        return False
+    f["ebitda"] = ebit + da
+    return True
+
+
 def _invested_capital(get) -> Optional[float]:
     debt, equity = get("total_debt"), get("stockholders_equity")
     cash = _first(get("cash_and_short_term_investments"), get("cash_and_equivalents"))
@@ -378,6 +388,8 @@ def load_inputs(ticker: str, basis: Basis = "ttm") -> Loaded:
             warnings.append(f"ttm_unavailable: {why}; fell back to the last fiscal year.")
     if inputs is None:
         inputs = _fiscal_inputs(inc_a, bs_a, cf_a)
+    if _fill_ebitda(inputs):
+        warnings.append("ebitda_derived: EBITDA was not reported, so EBIT + depreciation and amortization was used.")
     return Loaded(inputs, inc_a, bs_a, cf_a, inc_a.attrs.get("currency"), warnings)
 
 

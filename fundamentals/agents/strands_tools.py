@@ -179,7 +179,7 @@ def get_company_profile(ticker: str) -> str:
 def run_dcf(
     ticker: str,
     basis: str = "ttm",
-    horizon_years: int = 5,
+    horizon_years: Optional[int] = None,
     wacc: Optional[float] = None,
     terminal_growth: Optional[float] = None,
     revenue_growth_start: Optional[float] = None,
@@ -201,7 +201,7 @@ def run_dcf(
     Args:
         ticker: Stock ticker symbol.
         basis: "ttm" (trailing four quarters, recommended) or "fiscal_year".
-        horizon_years: Explicit forecast years (3-10).
+        horizon_years: Explicit forecast years (3-10). Leave unset unless you were given a value.
         wacc: Discount rate as a decimal (0.09 = 9%). Only if supplied to you.
         terminal_growth: Perpetual growth as a decimal. Only if supplied to you.
         revenue_growth_start: Year-1 revenue growth as a decimal. Only if supplied to you.

@@ -44,6 +44,7 @@ DEFAULT_ERP = 0.05
 DEFAULT_BETA = 1.0
 DEFAULT_TERMINAL_GROWTH = 0.025
 DEFAULT_TAX = 0.25
+SHORT_HORIZON, LONG_HORIZON = 5, 10      # long when growth has to fade down to terminal growth from above
 DEFAULT_CREDIT_SPREAD = 0.02
 GROWTH_CLAMP = (-0.10, 0.25)     # cap on the *derived* starting growth rate
 MIN_SPREAD = 0.01                # WACC must exceed terminal growth by at least this
@@ -471,7 +472,7 @@ def run_dcf(
     ticker: str,
     basis: Basis = "ttm",
     *,
-    horizon_years: int = 5,
+    horizon_years: Optional[int] = None,
     wacc: Optional[float] = None,
     terminal_growth: Optional[float] = None,
     revenue_growth_start: Optional[float] = None,
@@ -484,9 +485,12 @@ def run_dcf(
 ) -> DCFReport:
     """Run a bear/base/bull FCFF DCF. Overrides apply to the base case; bear/bull are derived from it.
 
+    horizon_years: if not given, 10 when base-case starting growth exceeds terminal growth (a 5-year linear fade ends high
+    growth very quickly), else 5 (so that a current decline is not stretched over a decade).
+
     Raises ValuationError when the inputs can't support a DCF, FinancialDataError when data is missing.
     """
-    if not 3 <= horizon_years <= 10:
+    if horizon_years is not None and not 3 <= horizon_years <= 10:
         raise ValueError("horizon_years must be between 3 and 10")
     if abs(sum(scenario_weights) - 1.0) > 1e-6:
         raise ValueError("scenario_weights (bear, base, bull) must sum to 1")
@@ -549,9 +553,6 @@ def run_dcf(
         if g0 != hist:
             warnings.append(f"growth_start_capped: historical revenue CAGR of {hist:.1%} was capped to {g0:.1%} for the base case.")
 
-    tg = terminal_growth if terminal_growth is not None else DEFAULT_TERMINAL_GROWTH
-    origin["terminal_growth"] = "override" if terminal_growth is not None else "default"
-
     country: Optional[str] = None
     try:
         country = get_company_profile(ticker).country
@@ -561,6 +562,23 @@ def run_dcf(
         res = resolve_wacc_inputs(ticker, loaded.currency, country, risk_free_rate, equity_risk_premium, beta, warn) if wacc is None else WaccInputs()
     except ma.MarketAssumptionsError as exc:
         raise ValuationError(f"market_assumptions_invalid: {exc}") from exc
+    if terminal_growth is not None:
+        tg, origin["terminal_growth"] = terminal_growth, "override"
+    else:
+        try:
+            entry = ma.terminal_growth_for(loaded.currency)
+        except ma.MarketAssumptionsError as exc:
+            if wacc is None:
+                raise ValuationError(f"market_assumptions_invalid: {exc}") from exc
+            entry = None                          # a supplied WACC needs nothing from the table
+        if entry is None:
+            tg, origin["terminal_growth"] = DEFAULT_TERMINAL_GROWTH, "default"
+        else:                                     # never above the risk-free rate in the same currency
+            tg = entry.rate if res.rf is None else min(entry.rate, res.rf)
+            origin["terminal_growth"] = "table"
+    if horizon_years is None:
+        horizon_years = LONG_HORIZON if g0 > tg else SHORT_HORIZON
+
     wb = build_wacc(inp.flows, inp.bal, market.market_cap, wacc, res.rf, res.erp, res.beta, warn, origin=res.origin, stale=res.stale)
     origin["wacc"] = wb.source if wb.source == "override" else ("default" if wb.defaults_used else "derived")
     if wb.source == "capm" and not 0.06 <= wb.wacc <= 0.15:

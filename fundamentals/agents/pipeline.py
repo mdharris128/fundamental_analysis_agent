@@ -27,6 +27,7 @@ from typing import Any, Callable, Optional
 
 from strands import Agent
 
+from ..peer_store import PeerStore
 from ..statements import normalize_ticker
 from .financial_data_agent import analyze_financials
 from .news_sentiment_agent import assess_sentiment
@@ -45,7 +46,7 @@ def default_runners(peers: Optional[list[str]] = None, dcf_inputs: Optional[dict
         "financial_health": analyze_financials,
         "news_sentiment": assess_sentiment,
         "risk": assess_risk,
-        "valuation": lambda t: assess_valuation(t, peers=peers, dcf_inputs=dcf_inputs),
+        "valuation": lambda t: assess_valuation(t, peers=peers, dcf_inputs=dcf_inputs, peer_store=PeerStore()),
     }
 
 

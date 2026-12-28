@@ -12,7 +12,7 @@ dependencies = [
     "strands-agents>=1.63.0",
     "tavily-python>=0.8.5",
     "tomli>=2; python_version < '3.11'",
-    "yfinance>=0.2.54",
+    "yfinance>=1.9.0",
 ]
 
 [project.scripts]
