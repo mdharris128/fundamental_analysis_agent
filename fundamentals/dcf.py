@@ -30,6 +30,7 @@ from .beta import estimate_beta
 from .market import get_market_data
 from .profile import get_company_profile
 from .ratios import Basis, load_inputs, _num
+from .sector import company_type
 
 logger = logging.getLogger(__name__)
 
@@ -496,6 +497,11 @@ def run_dcf(
         raise ValueError("scenario_weights (bear, base, bull) must sum to 1")
     ticker = st.normalize_ticker(ticker)
     warn: set[str] = set()
+
+    kind, industry = company_type(ticker)
+    if kind:
+        raise ValuationError(f"financial_company: {ticker} is a {kind} ({industry}). Debt and working capital are part of its "
+                             "operations, so a free-cash-flow-to-firm DCF is not meaningful; use P/E and P/B peers.")
 
     loaded = load_inputs(ticker, basis)
     inp = loaded.inputs

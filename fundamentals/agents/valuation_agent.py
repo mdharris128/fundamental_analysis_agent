@@ -31,6 +31,7 @@ from ..peers import MIN_PEERS
 from .strands_tools import compute_peer_valuation, get_company_profile, run_dcf
 
 VALUATION_TOOLS = ("get_company_profile", "run_dcf", "compute_peer_valuation")
+METHOD_SPREAD = 2.0    # highest / lowest implied price across peer multiples above this: they do not agree
 ALLOWED_DCF_INPUTS = ("wacc", "terminal_growth", "risk_free_rate", "equity_risk_premium", "beta",
                       "revenue_growth_start", "fcff_margin_target")
 
@@ -98,7 +99,9 @@ Always pass the target ticker exactly as given to run_dcf and compute_peer_valua
   value, WACC inputs are defaults, cash flows are volatile or negative, or the history is short. Peer multiples are weaker
   with few peers, wide dispersion, mixed bases or poor comparability. P/E is unreliable when earnings are depressed;
   EV/EBITDA suits capital-intensive or leveraged companies; P/S is only a cross-check.
-- Banks, insurers and REITs need different models: say so and lower confidence.
+- Banks, insurers and REITs: run_dcf refuses them and compute_peer_valuation uses only P/E and P/B (see `company_type`).
+  Choose peers of the same kind; confidence is "low".
+- Outlier peer values are screened out by code (`stats[].excluded`): say which were dropped.
 - Stay in scope: no forecasts, no recommendations.
 
 ## Rating
@@ -210,6 +213,8 @@ class ValuationNumbers(BaseModel):
     peers_low: Optional[float] = Field(None, description="Median across multiples of the peer 25th-percentile implied price.")
     peers_mid: Optional[float] = Field(None, description="Median across multiples of the peer-median implied price.")
     peers_high: Optional[float] = Field(None, description="Median across multiples of the peer 75th-percentile implied price.")
+    company_type: Optional[str] = Field(None, description="'bank', 'insurer' or 'reit'; no DCF, P/E and P/B only.")
+    peer_multiple_spread: Optional[float] = Field(None, description="Highest / lowest peer-median implied price across multiples.")
     fair_value_central: Optional[float] = Field(None, description="Median of the DCF base value and the peer-median implied price.")
     fair_value_low: Optional[float] = Field(None, description="Lowest of the DCF bear value and the peers' low value.")
     fair_value_high: Optional[float] = Field(None, description="Highest of the DCF bull value and the peers' high value.")
@@ -308,6 +313,10 @@ def compute_numbers(runs: list[ToolRun], ticker: Optional[str] = None, peer_set:
             highs += [v for v in (n.dcf_bull,) if v is not None]
     if peers:
         stats = [s for s in peers.get("stats") or [] if _num(s.get("implied_price_mid")) is not None]
+        n.company_type = peers.get("company_type")
+        implied = [_num(s.get("implied_price_mid")) for s in stats]
+        if len(implied) >= 2 and min(implied) > 0:
+            n.peer_multiple_spread = round(max(implied) / min(implied), 2)
         pick = lambda key: [_num(s.get(key)) for s in stats if _num(s.get(key)) is not None]  # noqa: E731
         for attr, key, bucket in (("peers_low", "implied_price_low", lows), ("peers_mid", "implied_price_mid", mids),
                                   ("peers_high", "implied_price_high", highs)):
@@ -440,6 +449,13 @@ def _finalize(draft: ValuationAgentDraft, ticker: str, called: list[str], model_
                 confidence = "low"
                 flags.append(f"The two methods disagree widely (DCF {dcf_up:+.1%}, peers {peer_up:+.1%} against the price), "
                              "so the rating rests on an average of very different values.")
+    if numbers.company_type:
+        confidence = "low"
+        flags.append(f"Valued as a {numbers.company_type}: no DCF, only P/E and P/B peer multiples, so confidence is low.")
+    if numbers.peer_multiple_spread and numbers.peer_multiple_spread > METHOD_SPREAD:
+        confidence = "low"
+        flags.append(f"The peer multiples disagree widely (highest implied price is {numbers.peer_multiple_spread:.1f}x the "
+                     "lowest), so confidence is low.")
     if numbers.fair_value_central is None:
         confidence = "low"
         rating = None

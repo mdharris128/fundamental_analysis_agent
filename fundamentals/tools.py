@@ -122,7 +122,8 @@ TOOLS: dict[str, Tool] = {
         Tool(
             "compute_peer_valuation",
             "Value a company against peers you choose (3-10 comparable listed companies): peer P/E, EV/EBITDA and P/S "
-            "(25th/median/75th percentile) applied to the target to give implied share prices. Choose peers with a similar "
+            "(25th/median/75th percentile) applied to the target to give implied share prices (banks, insurers and REITs: "
+            "P/E and P/B only; outlier peer values are screened out). Choose peers with a similar "
             "business model, growth, margins, size and geography, and state your peer choice. " + NULL_HINT,
             lambda req: peers.compute_peer_valuation(req.ticker, req.peers, req.basis),
             request_cls=PeerRequest,

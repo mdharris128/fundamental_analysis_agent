@@ -222,7 +222,8 @@ def run_dcf(
 @tool
 def compute_peer_valuation(ticker: str, peers: list[str], basis: str = "ttm") -> str:
     """Value a company against peers you choose: peer P/E, EV/EBITDA and P/S (25th percentile, median, 75th
-    percentile) applied to the target to give implied share prices.
+    percentile) applied to the target to give implied share prices. Banks, insurers and REITs use P/E and P/B only.
+    Outlier peer values are screened out (see `stats[].excluded`).
 
     Each peer is fetched and analysed (slow: use at most 8-10 peers). Check `peers_used`, `peers_failed`, the
     per-multiple `n` (peers with a usable value; medians need at least 3) and `warnings`. Multiples are excluded

@@ -10,4 +10,6 @@ peer_sets.json
 dist/
 debug.py
 patches
+*.patch
+
 
