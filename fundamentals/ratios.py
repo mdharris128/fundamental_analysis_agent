@@ -6,7 +6,8 @@ Design rules:
     (e.g. negative_earnings, inputs_not_reported: dividends_paid). Never a guess, never zero.
   * Price-based ratios use TTM earnings by default (the last 4 quarters), because a fiscal
     year can end 9+ months ago. Falls back to the last fiscal year with a warning.
-  * Statement currency must equal the quote currency, otherwise price-based ratios are skipped.
+  * If the quote and statement currencies differ, price and market cap are converted at today's rate (P/E then uses
+    market cap / net income). Without a rate, price-based ratios are skipped.
   * Ratios are decimals (0.25 = 25%); multiples are in x.
 """
 from __future__ import annotations
@@ -21,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from . import quality
 from . import statements as st
+from .fx import get_fx_rate
 from .market import MarketData, get_market_data
 
 logger = logging.getLogger(__name__)
@@ -100,6 +102,7 @@ class MarketSummary(BaseModel):
     price: Optional[float] = None
     currency: Optional[str] = None
     market_cap: Optional[float] = None
+    fx_rate: Optional[float] = Field(None, description="Statement-currency units per unit of `currency`, if they differ. Money here is in `currency`.")
     net_debt: Optional[float] = Field(None, description="Total debt (incl. leases) - cash & short-term investments. Negative = net cash.")
     enterprise_value: Optional[float] = Field(None, description="Market cap + net debt.")
 
@@ -224,7 +227,7 @@ def _invested_capital(get) -> Optional[float]:
     return None if debt is None or equity is None or cash is None else debt + equity - cash
 
 
-def _compute(inp: Inputs, price: Optional[float], mcap: Optional[float], block: Optional[str]):
+def _compute(inp: Inputs, price: Optional[float], mcap: Optional[float], block: Optional[str], per_share_is_comparable: bool = True):
     c = _Calc()
     f = lambda k: _num(inp.flows, k)          # noqa: E731
     b = lambda k: _num(inp.bal, k)            # noqa: E731
@@ -246,8 +249,12 @@ def _compute(inp: Inputs, price: Optional[float], mcap: Optional[float], block: 
         for n in names:
             c.skip(n, block)
     else:
-        v["pe"] = c.div("pe", price, eps, "price", "eps_diluted", "negative_earnings")
-        v["earnings_yield"] = c.div("earnings_yield", eps, price, "eps_diluted", "price")
+        if per_share_is_comparable:
+            v["pe"] = c.div("pe", price, eps, "price", "eps_diluted", "negative_earnings")
+            v["earnings_yield"] = c.div("earnings_yield", eps, price, "eps_diluted", "price")
+        else:       # an ADR may stand for several ordinary shares, so use whole-company figures instead of EPS
+            v["pe"] = c.div("pe", mcap, ni, "market_cap", "net_income", "negative_earnings")
+            v["earnings_yield"] = c.div("earnings_yield", ni, mcap, "net_income", "market_cap")
         if mcap is None:
             for n in names[2:]:
                 c.skip(n, "inputs_not_reported: market_cap")
@@ -414,11 +421,18 @@ def compute_ratios(ticker: str, basis: Basis = "ttm") -> RatioReport:
     except st.FinancialDataError as exc:
         warnings.append(f"no_market_data: {exc}")
     block: Optional[str] = None
+    rate = 1.0                      # statement-currency units per quote-currency unit
     if market is None:
         block = "no_market_data"
     elif currency and market.currency and currency != market.currency:
-        block = f"currency_mismatch: price in {market.currency}, statements in {currency}"
-        warnings.append(block + " (no FX conversion is applied, so price-based ratios were skipped).")
+        fx = get_fx_rate(market.currency, currency)
+        if fx is None:
+            block = f"currency_mismatch: price in {market.currency}, statements in {currency}"
+            warnings.append(block + " (no exchange rate available, so price-based ratios were skipped).")
+        else:
+            rate = fx
+            warnings.append(f"fx_converted: price in {market.currency}, statements in {currency}; converted at "
+                            f"{rate:.4f} {currency} per {market.currency} (today's rate).")
     elif not currency:
         warnings.append("statement_currency_unknown: could not confirm that price and statements share a currency.")
 
@@ -430,7 +444,12 @@ def compute_ratios(ticker: str, basis: Basis = "ttm") -> RatioReport:
 
     price = market.price if market else None
     mcap = market.market_cap if market else None
-    v, p, h, q, c, ev, net_debt, notes = _compute(inputs, price, mcap, block)
+    converted = rate != 1.0
+    v, p, h, q, c, ev, net_debt, notes = _compute(
+        inputs, price * rate if price is not None else None, mcap * rate if mcap is not None else None, block,
+        per_share_is_comparable=not converted)
+    if converted:           # report market-side money in the quote currency, like price and market cap
+        ev, net_debt = (x / rate if x is not None else None for x in (ev, net_debt))
     g = _growth(inc_a, cf_a, c)
 
     # shares sanity check (multi-class / ADR mismatches)
@@ -453,7 +472,7 @@ def compute_ratios(ticker: str, basis: Basis = "ttm") -> RatioReport:
         ticker=ticker, basis_requested=basis, basis_used=inputs.basis,  # type: ignore[arg-type]
         flow_period_end=inputs.flow_end, balance_sheet_date=inputs.bal_end, currency=currency,
         as_of=pd.Timestamp.now(tz="UTC").isoformat(),
-        market=MarketSummary(price=price, currency=market.currency if market else None, market_cap=mcap,
+        market=MarketSummary(price=price, currency=market.currency if market else None, market_cap=mcap, fx_rate=rate if converted else None,
                              net_debt=net_debt, enterprise_value=ev),
         valuation=ValuationRatios(**v), profitability=ProfitabilityRatios(**p), health=HealthRatios(**h),
         growth=GrowthRatios(**g), cash_quality=CashQualityRatios(**q),

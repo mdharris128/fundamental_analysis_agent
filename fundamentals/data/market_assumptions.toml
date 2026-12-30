@@ -19,22 +19,40 @@
 #   4. [market_index]        the exchange suffix -> Yahoo index symbol used to estimate beta
 
 [risk_free.USD]
-govt_yield = 0.0486
+govt_yield = 0.0503
 default_spread = 0.0022
-as_of = 2026-11-06
-source = "10-year US Treasury yield 4.86%, 6 Nov 2026 close (advisorperspectives.com, ycharts.com); default spread: Damodaran ctryprem 1 Jul 2026 (rating-based), United States"
+as_of = 2026-12-24
+source = "10-year US Treasury par yield 5.03%, 24 Dec 2026 close (streetstats.finance); default spread: Damodaran ctryprem 1 Jul 2026 (rating-based), United States"
 
 [risk_free.GBP]
-govt_yield = 0.0515
+govt_yield = 0.0503
 default_spread = 0.0048
-as_of = 2026-11-06
-source = "UK 10-year gilt yield about 5.15%, 6 Nov 2026 (tradingeconomics.com, approximate); default spread: Damodaran ctryprem 1 Jul 2026 (rating-based), United Kingdom"
+as_of = 2026-12-28
+source = "UK 10-year gilt yield 5.03%, 28 Dec 2026 (tradingeconomics.com, approximate); default spread: Damodaran ctryprem 1 Jul 2026 (rating-based), United Kingdom"
 
 [risk_free.INR]
-govt_yield = 0.0740
+govt_yield = 0.0727
 default_spread = 0.0175
-as_of = 2026-10-29
-source = "India 10-year G-Sec yield about 7.40%, 29 Oct 2026 (tradingeconomics.com, approximate); default spread: Damodaran ctryprem 1 Jul 2026 (rating-based), India"
+as_of = 2026-12-28
+source = "India 10-year G-Sec yield 7.27%, 28 Dec 2026 (tradingeconomics.com, approximate); default spread: Damodaran ctryprem 1 Jul 2026 (rating-based), India"
+
+[risk_free.EUR]
+govt_yield = 0.0326
+default_spread = 0.0000
+as_of = 2026-12-25
+source = "Germany 10-year Bund yield 3.26%, 25 Dec 2026 (tradingeconomics.com, approximate); default spread: Damodaran ctryprem 1 Jul 2026 (rating-based)"
+
+[risk_free.JPY]
+govt_yield = 0.0273
+default_spread = 0.0056
+as_of = 2026-12-28
+source = "Japan 10-year JGB yield 2.73%, 28 Dec 2026 (tradingeconomics.com, approximate); default spread: Damodaran ctryprem 1 Jul 2026 (rating-based)"
+
+[risk_free.TWD]
+govt_yield = 0.0193
+default_spread = 0.0048
+as_of = 2026-12-18
+source = "Taiwan 10-year government bond yield 1.93%, 18 Dec 2026 (warrants.fbs.com.tw); default spread: Damodaran ctryprem 1 Jul 2026 (rating-based)"
 
 [erp."United States"]
 total = 0.0442
@@ -53,6 +71,41 @@ source = "Damodaran ctryprem, 1 Jul 2026 (rating-based)"
 [erp."India"]
 total = 0.0692
 country_risk_premium = 0.0272
+mature = 0.0420
+as_of = 2026-07-01
+source = "Damodaran ctryprem, 1 Jul 2026 (rating-based)"
+
+[erp."Germany"]
+total = 0.0420
+country_risk_premium = 0.0000
+mature = 0.0420
+as_of = 2026-07-01
+source = "Damodaran ctryprem, 1 Jul 2026 (rating-based)"
+
+[erp."Netherlands"]
+total = 0.0420
+country_risk_premium = 0.0000
+mature = 0.0420
+as_of = 2026-07-01
+source = "Damodaran ctryprem, 1 Jul 2026 (rating-based)"
+
+[erp."France"]
+total = 0.0494
+country_risk_premium = 0.0074
+mature = 0.0420
+as_of = 2026-07-01
+source = "Damodaran ctryprem, 1 Jul 2026 (rating-based)"
+
+[erp."Japan"]
+total = 0.0507
+country_risk_premium = 0.0087
+mature = 0.0420
+as_of = 2026-07-01
+source = "Damodaran ctryprem, 1 Jul 2026 (rating-based)"
+
+[erp."Taiwan"]
+total = 0.0494
+country_risk_premium = 0.0074
 mature = 0.0420
 as_of = 2026-07-01
 source = "Damodaran ctryprem, 1 Jul 2026 (rating-based)"
@@ -93,6 +146,9 @@ source = "Judgement: Taiwan: about 2% long-run inflation"
 USD = "United States"
 GBP = "United Kingdom"
 INR = "India"
+EUR = "Germany"
+JPY = "Japan"
+TWD = "Taiwan"
 
 # Exchange suffix of the Yahoo ticker -> benchmark index for beta. "US" is used for tickers without a suffix.
 [market_index]
@@ -106,3 +162,5 @@ US = "^GSPC"
 ".TO" = "^GSPTSE"
 ".AX" = "^AXJO"
 ".PA" = "^FCHI"
+".AS" = "^AEX"
+".TW" = "^TWII"

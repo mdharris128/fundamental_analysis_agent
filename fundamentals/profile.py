@@ -14,6 +14,7 @@ import pandas as pd
 import yfinance as yf
 from pydantic import BaseModel, Field
 
+from .fx import MINOR_UNITS
 from . import statements as st
 from .market import get_market_data
 
@@ -66,7 +67,7 @@ def get_company_profile(ticker: str, *, use_cache: bool = True) -> CompanyProfil
         ticker=ticker,
         name=_clean(info.get("longName") or info.get("shortName")),
         sector=_clean(info.get("sector")), industry=_clean(info.get("industry")), country=_clean(info.get("country")),
-        exchange=_clean(info.get("exchange")), currency=currency,
+        exchange=_clean(info.get("exchange")), currency=MINOR_UNITS.get(currency, currency),
         market_cap=float(market_cap) if market_cap else None,
         business_summary=summary[:SUMMARY_CHARS] if summary else None,
         as_of=pd.Timestamp.now(tz="UTC").isoformat(),

@@ -93,7 +93,7 @@ def compute_ratios(ticker: str, basis: str = "ttm") -> str:
 
     Health ratios include debt/equity, net debt/EBITDA, interest coverage, current and quick ratio. Ratios
     that can't be computed are null with a reason in `not_computed`. ALWAYS read `warnings` (e.g. stale data,
-    currency mismatch, TTM fallback) and `data_quality` in the result. Ratios are decimals (0.25 = 25%);
+    currency conversion, TTM fallback) and `data_quality` in the result. Ratios are decimals (0.25 = 25%);
     multiples are in x.
 
     Args:

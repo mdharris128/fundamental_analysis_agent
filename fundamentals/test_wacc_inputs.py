@@ -184,5 +184,6 @@ def test_wacc_sensitivity_summary(env):
     assert pts[2].upside_vs_price == pytest.approx(pts[2].value_per_share / 50.0 - 1, abs=1e-3)
     env.setattr(statements.yf, "Ticker", type("Adr", (DcfTicker,), {"fast_info": SimpleNamespace(
         last_price=50.0, market_cap=1.25e12, shares=25 * B, currency="EUR")}))
+    env.setattr(dcf, "get_fx_rate", lambda base, quote: None)      # no exchange rate available
     market._CACHE.clear()
     assert all(p.upside_vs_price is None for p in dcf.run_dcf("AAPL", "fiscal_year").wacc_sensitivity)

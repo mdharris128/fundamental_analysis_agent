@@ -1,7 +1,7 @@
 """Market-data tool: latest price, market cap and 52-week range via yfinance.
 
-Price-based ratios (P/E, EV/EBITDA, ...) need a quote in the *same currency* as the
-statements, so the quote currency is always returned. For multi-class companies
+Price-based ratios (P/E, EV/EBITDA, ...) compare the quote with the statements, so the quote currency is always
+returned. Pence and similar minor units are converted to the main unit (GBp -> GBP) here. For multi-class companies
 (GOOG/GOOGL) `price` is per share of this ticker's class while `market_cap` covers
 the whole company.
 """
@@ -17,6 +17,7 @@ import yfinance as yf
 from pydantic import BaseModel, Field
 
 from . import statements as st
+from .fx import MINOR_UNITS
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ class MarketData(BaseModel):
     ticker: str
     price: float = Field(..., description="Latest price per share, in `currency`.")
     currency: Optional[str] = Field(
-        None, description="Quote currency, e.g. 'USD'. Note 'GBp' means pence. Null = not reported."
+        None, description="Quote currency in main units, e.g. 'USD' or 'GBP' (never pence). Null = not reported."
     )
     market_cap: Optional[float] = Field(
         None, description="Whole-company market capitalization in `currency`. Null = not available (not zero)."
@@ -84,6 +85,12 @@ def _fetch(ticker: str) -> MarketData:
     if price is None or price <= 0:
         raise st.FinancialDataError(f"No price available for '{ticker}' (invalid ticker, delisted, or Yahoo unavailable).")
 
+    currency = _pick(fi, "currency")
+    high, low = _pick(fi, "year_high", "yearHigh"), _pick(fi, "year_low", "yearLow")
+    if currency in MINOR_UNITS:      # prices arrive in pence/cents, but yfinance's market cap is already in the main unit
+        currency = MINOR_UNITS[currency]
+        price, high, low = (x / 100 if x is not None else None for x in (price, high, low))
+
     shares = _pick(fi, "shares")
     market_cap = _pick(fi, "market_cap", "marketCap")
     source: Optional[str] = "yahoo" if market_cap is not None else None
@@ -93,12 +100,12 @@ def _fetch(ticker: str) -> MarketData:
     return MarketData(
         ticker=ticker,
         price=float(price),
-        currency=_pick(fi, "currency"),
+        currency=currency,
         market_cap=float(market_cap) if market_cap is not None else None,
         market_cap_source=source,
         shares_outstanding=float(shares) if shares else None,
-        fifty_two_week_high=_pick(fi, "year_high", "yearHigh"),
-        fifty_two_week_low=_pick(fi, "year_low", "yearLow"),
+        fifty_two_week_high=high,
+        fifty_two_week_low=low,
         as_of=pd.Timestamp.now(tz="UTC").isoformat(),
     )
 

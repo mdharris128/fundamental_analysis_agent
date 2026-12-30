@@ -20,7 +20,8 @@ def test_shipped_table_is_valid_and_seeded(monkeypatch):
     monkeypatch.delenv(ma.ENV_VAR)
     t = ma.load_table()
     assert t.path == ma.DEFAULT_PATH and {"USD", "GBP", "INR"} <= set(t.risk_free) and {"United States", "United Kingdom", "India"} <= set(t.erp)
-    assert t.currency_country == {"USD": "United States", "GBP": "United Kingdom", "INR": "India"}
+    assert t.currency_country == {"USD": "United States", "GBP": "United Kingdom", "INR": "India",
+                                  "EUR": "Germany", "JPY": "Japan", "TWD": "Taiwan"}
     for cur, rf in t.risk_free.items():
         assert 0.01 < rf.rate < 0.15 and rf.rate == pytest.approx(rf.govt_yield - rf.default_spread) and rf.source
         assert date(2025, 1, 1) < rf.as_of < date(2030, 1, 1)

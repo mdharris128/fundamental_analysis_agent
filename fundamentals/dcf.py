@@ -29,6 +29,7 @@ from . import statements as st
 from .beta import estimate_beta
 from .market import get_market_data
 from .profile import get_company_profile
+from .fx import get_fx_rate
 from .ratios import Basis, load_inputs, _num
 from .sector import company_type
 
@@ -89,7 +90,7 @@ class ScenarioResult(BaseModel):
     enterprise_value: float
     net_debt: float = Field(..., description="Subtracted from enterprise value; negative = net cash (added).")
     equity_value: float
-    value_per_share: Optional[float] = Field(None, description="Equity value / shares, in the statement currency. Null if shares are unavailable.")
+    value_per_share: Optional[float] = Field(None, description="Equity value / shares, in the report's `currency`. Null if shares are unavailable.")
     upside_vs_price: Optional[float] = Field(None, description="value_per_share / current price - 1 (ratio). Null if currencies differ or no price.")
     terminal_value_share: Optional[float] = Field(None, description="Share of enterprise value coming from the terminal value. Null if EV <= 0.")
     implied_ev_to_ebitda: Optional[float] = Field(None, description="DCF enterprise value / TTM EBITDA, as a sanity check against peers. Null if EBITDA is not reported or <= 0.")
@@ -147,7 +148,9 @@ class ReverseDCF(BaseModel):
 class DCFReport(BaseModel):
     ticker: str
     basis_used: Basis
-    currency: Optional[str] = None
+    currency: Optional[str] = Field(None, description="Currency of every money figure in this report.")
+    statement_currency: Optional[str] = Field(None, description="Currency of the statements and of the discount rate.")
+    fx_rate: Optional[float] = Field(None, description="Statement-currency units per unit of `currency`, if converted.")
     as_of: str
     price: float
     shares_used: float
@@ -264,7 +267,7 @@ def solve_reverse_dcf(base_revenue: float, base: ScenarioAssumptions, years: int
     def f_growth(g: float) -> float:
         return _raw_value_per_share(base_revenue, base.model_copy(update={"revenue_growth_start": g}), years, net_debt, shares) - price
 
-    w_lo, w_hi = base.terminal_growth + MIN_SPREAD, 0.40
+    w_lo, w_hi = base.terminal_growth + MIN_SPREAD + 1e-9, 0.40   # float rounding can fall just short of the spread
     g_lo, g_hi = -0.50, 1.00
     w, w_status = _solve(f_wacc, w_lo, w_hi, increasing=False)      # a higher WACC means a lower value
     g, g_status = _solve(f_growth, g_lo, g_hi, increasing=True)     # more growth means a higher value
@@ -508,18 +511,28 @@ def run_dcf(
     market = get_market_data(ticker)
     warnings: list[str] = list(loaded.warnings)
 
-    # currency guard: a per-share value is only comparable to the price if the currencies match
+    # Currency: the discount rate and growth belong to the statement currency. Money inputs are converted at today's
+    # rate (the model is linear in them), so values come out in the quote currency and compare with the price.
     price_for_upside: Optional[float] = market.price
+    report_currency, rate = loaded.currency, 1.0      # rate = statement-currency units per unit of report currency
     if loaded.currency and market.currency and loaded.currency != market.currency:
-        price_for_upside = None
-        warnings.append(f"currency_mismatch: price in {market.currency}, statements in {loaded.currency}; "
-                        "values per share are in the statement currency and upside vs. price was not computed.")
+        fx = get_fx_rate(market.currency, loaded.currency)
+        if fx is None:
+            price_for_upside = None
+            warnings.append(f"currency_mismatch: price in {market.currency}, statements in {loaded.currency}; no exchange "
+                            "rate available, so values per share are in the statement currency and upside was not computed.")
+        else:
+            report_currency, rate = market.currency, fx
+            warnings.append(f"fx_converted: forecast in {loaded.currency}, shown in {market.currency} at {fx:.4f} "
+                            f"{loaded.currency} per {market.currency} (today's rate).")
 
     # shares: market_cap / price keeps multi-class companies consistent with the quoted price
     if market.market_cap and market.price > 0:
         shares, shares_src = market.market_cap / market.price, "market_cap / price"
-    else:
+    elif rate == 1.0:
         shares, shares_src = _num(inp.bal, "shares_outstanding"), "balance sheet shares outstanding"
+    else:           # the statement share count may not match the quoted line (ADR ratio)
+        shares, shares_src = None, "unavailable"
     if not shares or shares <= 0:
         raise ValuationError("shares_unavailable: cannot compute a per-share value.")
 
@@ -585,7 +598,7 @@ def run_dcf(
     if horizon_years is None:
         horizon_years = LONG_HORIZON if g0 > tg else SHORT_HORIZON
 
-    wb = build_wacc(inp.flows, inp.bal, market.market_cap, wacc, res.rf, res.erp, res.beta, warn, origin=res.origin, stale=res.stale)
+    wb = build_wacc(inp.flows, inp.bal, market.market_cap * rate if market.market_cap is not None else None, wacc, res.rf, res.erp, res.beta, warn, origin=res.origin, stale=res.stale)
     origin["wacc"] = wb.source if wb.source == "override" else ("default" if wb.defaults_used else "derived")
     if wb.source == "capm" and not 0.06 <= wb.wacc <= 0.15:
         warnings.append(f"wacc_unusual: computed WACC of {wb.wacc:.1%} is outside the usual 6-15% range; check the inputs.")
@@ -593,6 +606,8 @@ def run_dcf(
     base = ScenarioAssumptions(revenue_growth_start=round(g0, 4), terminal_growth=round(tg, 4),
                                fcff_margin_start=round(margin_start, 4), fcff_margin_target=round(margin_target, 4), wacc=wb.wacc)
     ebitda = _num(inp.flows, "ebitda")
+    base_revenue, net_debt = base_revenue / rate, net_debt / rate
+    ebitda = ebitda / rate if ebitda is not None else None
     try:
         results = {n: value_scenario(n, base_revenue, a, horizon_years, net_debt, shares, price_for_upside, ebitda)
                    for n, a in _scenario_set(base).items()}
@@ -626,7 +641,8 @@ def run_dcf(
     warnings += sorted(warn)
 
     return DCFReport(
-        ticker=ticker, basis_used=inp.basis, currency=loaded.currency,  # type: ignore[arg-type]
+        ticker=ticker, basis_used=inp.basis, currency=report_currency,
+        statement_currency=loaded.currency, fx_rate=rate if rate != 1.0 else None,  # type: ignore[arg-type]
         as_of=pd.Timestamp.now(tz="UTC").isoformat(), price=market.price, shares_used=round(shares), shares_source=shares_src,
         base_revenue=_r0(base_revenue), flow_period_end=inp.flow_end, horizon_years=horizon_years, deduct_sbc=deduct_sbc,
         wacc=wb, assumptions_origin=origin, scenarios=ordered,

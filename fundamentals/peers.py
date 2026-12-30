@@ -154,7 +154,7 @@ def compute_peer_valuation(ticker: str, peers: list[str], basis: Basis = "ttm") 
             failed[p] = str(exc)
             continue
         rows.append(PeerRow(
-            ticker=p, basis_used=r.basis_used, currency=r.currency, market_cap=r.market.market_cap,
+            ticker=p, basis_used=r.basis_used, currency=r.market.currency, market_cap=r.market.market_cap,
             pe=r.valuation.pe, ev_to_ebitda=r.valuation.ev_to_ebitda, price_to_sales=r.valuation.price_to_sales,
             price_to_book=r.valuation.price_to_book,
             not_computed={m: r.not_computed[m] for m in multiples if m in r.not_computed},
@@ -191,8 +191,8 @@ def compute_peer_valuation(ticker: str, peers: list[str], basis: Basis = "ttm") 
         stats.append(s)
 
     return PeerValuationReport(
-        ticker=ticker, basis=target.basis_used, as_of=pd.Timestamp.now(tz="UTC").isoformat(), currency=target.currency,
+        ticker=ticker, basis=target.basis_used, as_of=pd.Timestamp.now(tz="UTC").isoformat(), currency=target.market.currency,
         company_type=kind, price=target.market.price, peers_used=[r.ticker for r in rows], peers_failed=failed, rows=rows, stats=stats,
         implied_price_median_of_medians=round(float(np.median(mids)), 2) if mids else None,
-        warnings=warnings + [w for w in target.warnings if w.startswith(("currency_mismatch", "no_market_data"))],
+        warnings=warnings + [w for w in target.warnings if w.startswith(("currency_mismatch", "fx_converted", "no_market_data"))],
     )
