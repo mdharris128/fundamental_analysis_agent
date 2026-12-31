@@ -1,0 +1,110 @@
+{
+  "7203.T": [
+    "7267.T",
+    "7201.T",
+    "7261.T",
+    "7270.T",
+    "7211.T",
+    "STLAM.MI",
+    "005380.KS",
+    "MBG.DE"
+  ],
+  "AAPL": [
+    "MSFT",
+    "GOOGL",
+    "META",
+    "AMZN",
+    "005930.KS",
+    "6758.T",
+    "DELL",
+    "HPQ"
+  ],
+  "AZN.L": [
+    "NOVN.SW",
+    "SAN.PA",
+    "GSK.L",
+    "LLY",
+    "JNJ",
+    "BMY"
+  ],
+  "JPM": [
+    "BAC",
+    "WFC",
+    "C",
+    "GS",
+    "MS",
+    "USB"
+  ],
+  "KO": [
+    "PEP",
+    "MNST",
+    "KDP",
+    "MDLZ",
+    "HSY",
+    "STZ"
+  ],
+  "NVDA": [
+    "AMD",
+    "INTC",
+    "QCOM",
+    "AVGO",
+    "TSM",
+    "MRVL",
+    "AMAT",
+    "ASML"
+  ],
+  "RELIANCE.NS": [
+    "ONGC.NS",
+    "IOC.NS",
+    "BPCL.NS",
+    "HINDPETRO.NS",
+    "ADANIENT.NS",
+    "ITC.NS",
+    "BHARTIARTL.NS"
+  ],
+  "RIVN": [
+    "TSLA",
+    "LCID",
+    "PSNY",
+    "F",
+    "GM",
+    "STLA",
+    "TM"
+  ],
+  "SAP.DE": [
+    "ORCL",
+    "MSFT",
+    "CRM",
+    "WDAY",
+    "NOW",
+    "SSNC"
+  ],
+  "TCS.NS": [
+    "WIPRO.NS",
+    "TECHM.NS",
+    "PERSISTENT.NS",
+    "MPHASIS.NS",
+    "COFORGE.NS",
+    "LTTS.NS",
+    "KPITTECH.NS"
+  ],
+  "TSM": [
+	"UMC", 
+	"GFS", 
+	"NVDA", 
+	"AVGO", 
+	"ASML", 
+	"AMAT", 
+	"LRCX", 
+	"TXN"
+  ],
+  "XOM": [
+    "CVX",
+    "SHEL",
+    "BP",
+    "TTE",
+    "COP",
+    "ENB",
+    "MPC"
+  ]
+}

@@ -4,7 +4,6 @@ __pycache__/
 .pytest_cache/
 .env
 evals/results/
-peer_sets.json
 .cache/
 *.egg-info/
 dist/
