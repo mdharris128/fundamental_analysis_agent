@@ -25,6 +25,9 @@ logger = logging.getLogger(__name__)
 
 MULTIPLES = ("pe", "ev_to_ebitda", "price_to_sales")
 FINANCIAL_MULTIPLES = ("pe", "price_to_book")   # banks, insurers, REITs: sales and EBITDA multiples mean little
+# Shown but left out of the fair value. P/B against a peer median ignores return on equity, which is what separates a
+# bank's or insurer's P/B from its peers'. REITs keep it, because their P/E is distorted by depreciation.
+INFORMATION_ONLY = {"bank": ("price_to_book",), "insurer": ("price_to_book",)}
 # Outlier screen for peer values. Judgement calls, set without reference to any target's price.
 MAX_MULTIPLE = {"pe": 100.0, "ev_to_ebitda": 50.0, "price_to_sales": 50.0, "price_to_book": 20.0}
 OUTLIER_FACTOR = 3.0      # further than this multiple of (or fraction of) the median of the rest of the set
@@ -57,6 +60,7 @@ class MultipleStats(BaseModel):
     implied_price_high: Optional[float] = Field(None, description="Target price implied by the peer 75th percentile.")
     reason: Optional[str] = Field(None, description="Why the stats or implied prices are null.")
     excluded: dict[str, str] = Field(default_factory=dict, description="Peer -> why its value was screened out as an outlier.")
+    information_only: bool = Field(False, description="Shown for context; not part of the fair value or the rating.")
 
 
 class PeerValuationReport(BaseModel):
@@ -142,9 +146,11 @@ def compute_peer_valuation(ticker: str, peers: list[str], basis: Basis = "ttm") 
     failed: dict[str, str] = {}
     warnings: list[str] = []
     if kind:
-        warnings.append(f"financial_company: {ticker} is a {kind} ({industry}), so only P/E and P/B are used. P/B ignores "
-                        "differences in return on equity" + (", and REIT P/E is distorted by depreciation (P/FFO is not "
-                        "available)." if kind == "reit" else "."))
+        warnings.append(f"financial_company: {ticker} is a {kind} ({industry}), so only P/E and P/B are computed. "
+                        + ("REIT P/E is distorted by depreciation (P/FFO is not available), and P/B ignores differences in "
+                           "return on equity." if kind == "reit" else
+                           "The fair value uses P/E only; P/B is shown for information because it ignores differences in "
+                           "return on equity."))
     elif industry is None:
         warnings.append("industry_unknown: the bank/insurer/REIT check could not be applied.")
     for p in peer_list:
@@ -173,7 +179,8 @@ def compute_peer_valuation(ticker: str, peers: list[str], basis: Basis = "ttm") 
         values, excluded = _screen(m, rows)
         n, p25, med, p75 = _stats(values)
         tv = getattr(target.valuation, m)
-        s = MultipleStats(multiple=m, n=n, p25=p25, median=med, p75=p75, target_value=tv, excluded=excluded)
+        s = MultipleStats(multiple=m, n=n, p25=p25, median=med, p75=p75, target_value=tv, excluded=excluded,
+                          information_only=m in INFORMATION_ONLY.get(kind, ()))
         if excluded:
             warnings.append(f"outlier_peer_values ({m}): " + "; ".join(f"{t} {why}" for t, why in excluded.items()) + ".")
         if med is None:
@@ -186,7 +193,7 @@ def compute_peer_valuation(ticker: str, peers: list[str], basis: Basis = "ttm") 
             hi, _ = _implied(m, p75, target)  # type: ignore[arg-type]
             s.implied_price_low, s.implied_price_mid, s.implied_price_high = lo, mid, hi
             s.reason = r1
-            if mid is not None:
+            if mid is not None and not s.information_only:
                 mids.append(mid)
         stats.append(s)
 

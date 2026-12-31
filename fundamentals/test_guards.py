@@ -23,6 +23,10 @@ def test_bank_gets_no_dcf_and_only_pe_pb(peer_env, monkeypatch):
     r = peers.compute_peer_valuation("AAPL", ["P1", "P2", "P3"])
     assert [s.multiple for s in r.stats] == ["pe", "price_to_book"] and r.company_type == "bank"
     assert all(s.implied_price_mid is not None for s in r.stats)
+    assert [s.information_only for s in r.stats] == [False, True]
+    assert r.implied_price_median_of_medians == r.stats[0].implied_price_mid
+    n = compute_numbers([ToolRun(name="compute_peer_valuation", input={}, output={"ok": True, "data": r.model_dump(mode="json")})])
+    assert n.peers_mid == r.stats[0].implied_price_mid and n.peer_multiple_spread is None
 
 
 def _rows(**values):

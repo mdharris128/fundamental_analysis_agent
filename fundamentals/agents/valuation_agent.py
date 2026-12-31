@@ -100,6 +100,7 @@ Always pass the target ticker exactly as given to run_dcf and compute_peer_valua
   with few peers, wide dispersion, mixed bases or poor comparability. P/E is unreliable when earnings are depressed;
   EV/EBITDA suits capital-intensive or leveraged companies; P/S is only a cross-check.
 - Banks, insurers and REITs: run_dcf refuses them and compute_peer_valuation uses only P/E and P/B (see `company_type`).
+  A multiple marked `information_only` is context: it is not part of the fair value.
   Choose peers of the same kind; confidence is "low".
 - Outlier peer values are screened out by code (`stats[].excluded`): say which were dropped.
 - Stay in scope: no forecasts, no recommendations.
@@ -312,7 +313,7 @@ def compute_numbers(runs: list[ToolRun], ticker: Optional[str] = None, peer_set:
             lows += [v for v in (n.dcf_bear,) if v is not None]
             highs += [v for v in (n.dcf_bull,) if v is not None]
     if peers:
-        stats = [s for s in peers.get("stats") or [] if _num(s.get("implied_price_mid")) is not None]
+        stats = [s for s in peers.get("stats") or [] if _num(s.get("implied_price_mid")) is not None and not s.get("information_only")]
         n.company_type = peers.get("company_type")
         implied = [_num(s.get("implied_price_mid")) for s in stats]
         if len(implied) >= 2 and min(implied) > 0:
@@ -451,7 +452,7 @@ def _finalize(draft: ValuationAgentDraft, ticker: str, called: list[str], model_
                              "so the rating rests on an average of very different values.")
     if numbers.company_type:
         confidence = "low"
-        flags.append(f"Valued as a {numbers.company_type}: no DCF, only P/E and P/B peer multiples, so confidence is low.")
+        flags.append(f"Valued as a {numbers.company_type}: no DCF, peer multiples only, so confidence is low.")
     if numbers.peer_multiple_spread and numbers.peer_multiple_spread > METHOD_SPREAD:
         confidence = "low"
         flags.append(f"The peer multiples disagree widely (highest implied price is {numbers.peer_multiple_spread:.1f}x the "

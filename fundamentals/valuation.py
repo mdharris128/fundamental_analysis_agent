@@ -70,7 +70,7 @@ def run_valuation(ticker: str, peers: Optional[list[str]] = None, basis: Basis =
             rep.currency = rep.currency or rep.peers.currency
             for m in rep.peers.stats:
                 if m.implied_price_mid is not None:
-                    rep.ranges.append(ValuationRange(method=f"peers_{m.multiple}_p25_median_p75", low=m.implied_price_low,
+                    rep.ranges.append(ValuationRange(method=f"peers_{m.multiple}_p25_median_p75" + ("_information_only" if m.information_only else ""), low=m.implied_price_low,
                                                      mid=m.implied_price_mid, high=m.implied_price_high))
             rep.warnings += [f"peers: {w}" for w in rep.peers.warnings]
         except (ValueError, st.FinancialDataError) as exc:
