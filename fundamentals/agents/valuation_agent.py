@@ -220,6 +220,8 @@ class ValuationNumbers(BaseModel):
     fair_value_low: Optional[float] = Field(None, description="Lowest of the DCF bear value and the peers' low value.")
     fair_value_high: Optional[float] = Field(None, description="Highest of the DCF bull value and the peers' high value.")
     implied_upside: Optional[float] = Field(None, description="fair_value_central / price - 1.")
+    dcf_base_upside: Optional[float] = Field(None, description="dcf_base / price - 1.")
+    peers_mid_upside: Optional[float] = Field(None, description="peers_mid / price - 1.")
     mechanical_rating: Optional[ValuationRating] = Field(None, description="Rating implied by implied_upside under the bands in the prompt.")
     rating_by_wacc: list[WaccRating] = Field(default_factory=list, description="Central fair value and mechanical rating at each WACC in the DCF's sensitivity table (base terminal growth).")
     wacc_rating_spread: Optional[int] = Field(None, description="Notches between the highest and lowest mechanical rating across WACC +/-1 point. Null if the DCF is missing or not comparable.")
@@ -337,6 +339,11 @@ def compute_numbers(runs: list[ToolRun], ticker: Optional[str] = None, peer_set:
             setattr(n, f"model_{prefix}", _num(item.get("model_value")))
             setattr(n, f"market_implied_{prefix}", _num(item.get("implied_value")))
             setattr(n, f"market_implied_{prefix}_status", str(item["status"]) if item.get("status") else None)
+    if n.price and n.price > 0:
+        if n.dcf_base is not None and n.dcf_comparable:
+            n.dcf_base_upside = round(n.dcf_base / n.price - 1, 4)
+        if n.peers_mid is not None:
+            n.peers_mid_upside = round(n.peers_mid / n.price - 1, 4)
     if mids:
         n.fair_value_central = round(statistics.median(mids), 2)
         n.fair_value_low, n.fair_value_high = min(lows or mids), max(highs or mids)

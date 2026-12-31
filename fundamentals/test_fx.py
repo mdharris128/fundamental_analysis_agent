@@ -51,3 +51,13 @@ def test_converted_values_are_in_the_quote_currency(rich, monkeypatch):
 
 def test_reverse_dcf_survives_float_rounding_at_two_percent_growth(rich):
     assert dcf.run_dcf("AAPL", "fiscal_year", wacc=0.10, terminal_growth=0.02).reverse_dcf is not None
+
+
+def test_adr_ratio_is_not_reported_as_unreliable(rich, monkeypatch):
+    class Adr(RichTicker):           # market cap / price is a fifth of the statement share count
+        fast_info = SimpleNamespace(last_price=250.0, market_cap=1.25e12, shares=5 * B, currency="EUR")
+    market._CACHE.clear()
+    monkeypatch.setattr(statements.yf, "Ticker", Adr)
+    monkeypatch.setattr(ratios, "get_fx_rate", lambda base, quote: 2.0)
+    warnings = " ".join(ratios.compute_ratios("AAPL", "fiscal_year").warnings)
+    assert "adr_ratio" in warnings and "unreliable" not in warnings

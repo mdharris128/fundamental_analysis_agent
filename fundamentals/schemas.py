@@ -183,6 +183,7 @@ class _StatementMeta(BaseModel):
         description="Key fields not reported at all (common for banks/insurers/REITs); treat analysis with care.",
     )
     notes: str = NOTE
+    company_note: Optional[str] = None
 
 
 class IncomeStatementResponse(_StatementMeta):

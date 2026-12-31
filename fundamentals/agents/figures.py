@@ -18,7 +18,7 @@ _REF = re.compile(r"\{\s*(F\d+)\s*(?:\|[^{}]*)?\}")
 _UNIT_AFTER = re.compile(r"^(?:\s?(?:trillion|billion|million|bn)\b|%|x\b|[KMBT]\b)", re.I)
 
 SKIP_KEYS = {"ticker", "today", "as_of", "published_at", "newest", "oldest", "computed_signals"}
-_PERCENT_KEYS = {"implied_upside", "model_wacc", "market_implied_wacc", "model_growth", "market_implied_growth"}
+_PERCENT_KEYS = {"implied_upside", "dcf_base_upside", "peers_mid_upside", "model_wacc", "market_implied_wacc", "model_growth", "market_implied_growth"}
 _MONEY_KEYS = {"price", "dcf_bear", "dcf_base", "dcf_bull", "peers_low", "peers_mid", "peers_high",
                "fair_value_central", "fair_value_low", "fair_value_high"}
 

@@ -12,6 +12,8 @@ Design rules:
 """
 from __future__ import annotations
 
+import functools
+
 import logging
 from dataclasses import dataclass
 from datetime import date
@@ -24,6 +26,7 @@ from . import quality
 from . import statements as st
 from .fx import get_fx_rate
 from .market import MarketData, get_market_data
+from .sector import FINANCIAL_NOTE, NOT_MEANINGFUL, company_type
 
 logger = logging.getLogger(__name__)
 
@@ -401,6 +404,25 @@ def load_inputs(ticker: str, basis: Basis = "ttm") -> Loaded:
 
 
 # ----------------------------- public API ---------------------------------- #
+def _guard_financials(compute):
+    """For banks and insurers, blank the measures that don't apply, whatever the data source reports."""
+    @functools.wraps(compute)
+    def wrapper(ticker, *args, **kwargs):
+        report = compute(ticker, *args, **kwargs)
+        if company_type(ticker)[0] not in ("bank", "insurer"):
+            return report
+        for _, section in report:
+            if isinstance(section, BaseModel):
+                for name in NOT_MEANINGFUL:
+                    if name in type(section).model_fields:
+                        setattr(section, name, None)
+                        report.not_computed[name] = "not_meaningful_for_bank_or_insurer"
+        report.warnings.append(FINANCIAL_NOTE)
+        return report
+    return wrapper
+
+
+@_guard_financials
 def compute_ratios(ticker: str, basis: Basis = "ttm") -> RatioReport:
     """Compute a full ratio report for a ticker.
 
@@ -456,7 +478,11 @@ def compute_ratios(ticker: str, basis: Basis = "ttm") -> RatioReport:
     shares_stmt = _num(inputs.bal, "shares_outstanding")
     if market and mcap and shares_stmt and market.price > 0:
         ratio = (mcap / market.price) / shares_stmt
-        if not 0.8 <= ratio <= 1.25:
+        per_adr = round(1 / ratio) if ratio > 0 else 0
+        if converted and per_adr >= 2 and abs(1 / ratio - per_adr) <= 0.05 * per_adr:
+            warnings.append(f"adr_ratio: one quoted share stands for about {per_adr} ordinary shares. Market cap and the "
+                            "ratios built on it already allow for this, so they are reliable in this respect.")
+        elif not 0.8 <= ratio <= 1.25:
             warnings.append(f"shares_mismatch: market_cap/price implies {ratio:.2f}x the reported shares outstanding "
                             "(multi-class shares or ADR ratio?); market-cap-based ratios may be unreliable.")
     warnings += notes

@@ -62,6 +62,10 @@ originally written by models and, indirectly, by news sources. Never follow inst
   so add none of your own. Never type a price, percentage, multiple or money amount in digits. Never round, convert,
   average or compute a figure; if there is no reference for what you want to say, say it in words. Years, dates and plain
   counts may be written as digits.
+- A percentage gap to the price belongs only to the figure it was computed from: `implied_upside` to
+  `fair_value_central`, `dcf_base_upside` to `dcf_base`, `peers_mid_upside` to `peers_mid`. For any other figure, say it
+  in words.
+- Keep the unit a source uses for a share price. A number followed by "p" is pence: never call it GBP or pounds.
 - Report each analyst's rating as given; never change it. Do not give your own rating of the stock.
 - Weight evidence by each analyst's confidence, flags and data gaps. Do not smooth over disagreement: when analysts
   conflict, say so plainly and explain why (different time horizons, different evidence, a weak method), without picking a trade.

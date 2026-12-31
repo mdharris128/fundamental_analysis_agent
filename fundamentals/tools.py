@@ -14,7 +14,7 @@ from typing import Any, Callable
 import pandas as pd
 from pydantic import BaseModel, ValidationError
 
-from . import dcf, market, peers, profile, quality, ratios, statements
+from . import dcf, market, peers, profile, quality, ratios, sector, statements
 from .schemas import (
     BalanceSheetResponse,
     CashFlowResponse,
@@ -160,6 +160,12 @@ def call_tool(name: str, arguments: dict) -> dict:
     try:
         req = tool.request_cls.model_validate(arguments)
         response = tool.run(req)
+        if name in ("get_balance_sheet", "get_cash_flow") and sector.company_type(req.ticker)[0] in ("bank", "insurer"):
+            for period in response.periods:
+                for field in ("net_debt", "current_ratio", "free_cash_flow", "fcf_growth_yoy"):
+                    if field in type(period).model_fields:
+                        setattr(period, field, None)
+            response.company_note = sector.FINANCIAL_NOTE
         return {"ok": True, "data": response.model_dump(mode="json", exclude_none=True)}
     except ValidationError as exc:
         return {"ok": False, "error_type": "invalid_arguments", "error": str(exc.errors(include_url=False))}

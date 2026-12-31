@@ -24,6 +24,13 @@ def classify(industry: Optional[str]) -> Optional[str]:
     return next((kind for kind, rx in _PATTERNS.items() if rx.match(text)), None)
 
 
+# Deposits, loans and trading assets are a bank's or insurer's business, so these measures say nothing about its health.
+NOT_MEANINGFUL = ("enterprise_value", "net_debt", "ev_to_ebitda", "fcf_yield", "fcf_margin", "cash_conversion",
+                  "capex_to_revenue", "net_debt_to_ebitda", "interest_coverage", "current_ratio", "quick_ratio")
+FINANCIAL_NOTE = ("bank_or_insurer: cash flow, free cash flow, net debt, debt growth and liquidity ratios move with "
+                  "deposits, loans and trading assets. Do not treat them as strengths, weaknesses or risks.")
+
+
 def company_type(ticker: str) -> tuple[Optional[str], Optional[str]]:
     """(kind, industry) for a ticker. Best-effort: (None, None) if the profile can't be loaded."""
     try:
