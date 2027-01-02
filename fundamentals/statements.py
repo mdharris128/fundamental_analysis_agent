@@ -16,6 +16,7 @@ from typing import Callable, Literal
 import numpy as np
 import pandas as pd
 import yfinance as yf
+from .single_flight import single_flight
 
 
 logger = logging.getLogger(__name__)
@@ -245,6 +246,7 @@ def _normalize(
     return df
 
 
+@single_flight
 def _get_statement(
     kind: str, ticker: str, period: Period, max_periods: int,
     retries: int, backoff: float, use_cache: bool,

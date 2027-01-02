@@ -7,6 +7,7 @@ import time
 from typing import Optional
 
 import yfinance as yf
+from .single_flight import single_flight
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +18,7 @@ _CACHE: dict[tuple[str, str], tuple[float, float]] = {}
 MINOR_UNITS = {"GBp": "GBP", "ZAc": "ZAR", "ILA": "ILS"}
 
 
+@single_flight
 def get_fx_rate(base: str, quote: str) -> Optional[float]:
     """Units of `quote` per one unit of `base` (get_fx_rate("USD", "TWD") is about 30). None if unavailable, never guessed."""
     if base == quote:

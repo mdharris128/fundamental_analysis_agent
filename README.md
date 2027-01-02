@@ -28,6 +28,7 @@ flowchart LR
 | A missing value means "not reported", never zero | A data gap must not look like a fact |
 | News is treated as untrusted input | Cited links are checked against tool output, and instruction-like text is left out of the score |
 | Banks, insurers and REITs skip the DCF and are marked low confidence | A standard cash-flow model does not suit them |
+| Data tools cache yfinance and Tavily results in memory (one hour; market prices five minutes) | Several agents need the same data, so a repeat request is faster and does not call the service again |
 | Peer sets are saved per ticker and can be edited by hand | Ratings are sensitive to peers, so the choice should be visible and stable |
 | Plain Python thread pool instead of Strands Graph, which I tried and reverted | The workflow is fixed: four independent analyses, then one synthesis |
 | One failed analyst does not stop the run (at least two must succeed) | A partial brief with lower confidence is more useful than none |
@@ -216,7 +217,11 @@ ignored.
 
 * **Valuation rating** is set by code from the fair-value bands. The agent's own view is shown beside it. When the DCF and
   peer values are far apart, confidence is low and the brief says so.
-* **Result cache** (`investment-brief` only; the evaluation harness always runs fresh): news is reused for 3 hours, valuation
+* **Data cache** (in memory, inside one process): the tools that call yfinance and Tavily, such as `get_income_statement` and
+  `get_company_news`, reuse a result for one hour (market prices for 5 minutes). Agents in the same run share it, so data
+  fetched by one is not requested again by another. A per-key lock makes simultaneous requests for the same data wait for
+  the first fetch. It is lost when the command exits.
+* **Result cache** (`investment-brief` only; the evaluation harness does not use it): news is reused for 3 hours, valuation
   for 6, financial health and risk for 24; the brief is reused while its analyst reports are unchanged. A large price move
   inside those hours is not noticed. `--refresh` recomputes, `--no-cache` ignores the cache, `--max-age=HOURS` tightens it.
 * **Prompt caching** covers each agent's system prompt and tool definitions. `FUNDAMENTALS_PROMPT_CACHE=0` turns it off.

@@ -16,6 +16,7 @@ from tavily import TavilyClient
 
 from .profile import get_company_profile
 from .statements import FinancialDataError, normalize_ticker
+from .single_flight import single_flight
 
 # Load environment variables from a .env file if present in the workspace root
 load_dotenv()
@@ -136,6 +137,7 @@ def _mention_filter(t: _Terms) -> Optional[Callable[[str], bool]]:
     return mentions
 
 
+@single_flight
 def get_company_news(
     ticker: str, count: int = 10, tab: str = "news",
     *, retries: int = 3, backoff: float = 2.0, use_cache: bool = True, require_mention: bool = True

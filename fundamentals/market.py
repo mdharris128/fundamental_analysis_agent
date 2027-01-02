@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from . import statements as st
 from .fx import MINOR_UNITS
+from .single_flight import single_flight
 
 logger = logging.getLogger(__name__)
 
@@ -110,6 +111,7 @@ def _fetch(ticker: str) -> MarketData:
     )
 
 
+@single_flight
 def get_market_data(ticker: str, *, use_cache: bool = True) -> MarketData:
     """Fetch the latest quote and market capitalization for a ticker.
 

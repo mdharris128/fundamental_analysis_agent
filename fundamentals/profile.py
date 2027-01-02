@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from .fx import MINOR_UNITS
 from . import statements as st
 from .market import get_market_data
+from .single_flight import single_flight
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,7 @@ def _clean(value: Any) -> Optional[str]:
     return str(value).strip() or None if value not in (None, "") else None
 
 
+@single_flight
 def get_company_profile(ticker: str, *, use_cache: bool = True) -> CompanyProfile:
     """Fetch a best-effort profile for a ticker. Raises FinancialDataError if nothing can be found."""
     ticker = st.normalize_ticker(ticker)

@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from . import market_assumptions as ma
 from . import statements as st
+from .single_flight import single_flight
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +67,7 @@ def regress_beta(stock_close: pd.Series, market_close: pd.Series, min_obs: int =
     return beta, r2, se, n
 
 
+@single_flight
 def estimate_beta(ticker: str, *, period: str = "5y", interval: str = "1wk", min_obs: int = MIN_OBSERVATIONS,
                   use_cache: bool = True) -> Optional[BetaEstimate]:
     """Blume-adjusted beta vs the ticker's local index, or None if it can't be estimated."""
