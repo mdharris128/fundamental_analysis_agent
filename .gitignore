@@ -10,5 +10,7 @@ dist/
 debug.py
 patches
 *.patch
+PROJECT_NOTES.md
+
 
 
