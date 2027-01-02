@@ -80,13 +80,11 @@
     "SSNC"
   ],
   "TCS.NS": [
+    "INFY.NS",
+    "HCLTECH.NS",
     "WIPRO.NS",
     "TECHM.NS",
-    "PERSISTENT.NS",
-    "MPHASIS.NS",
-    "COFORGE.NS",
-    "LTTS.NS",
-    "KPITTECH.NS"
+    "LTM.NS"
   ],
   "TSM": [
 	"UMC", 

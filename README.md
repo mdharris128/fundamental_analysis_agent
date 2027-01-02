@@ -1,7 +1,51 @@
-# fundamentals
+# Multi-agent fundamental analysis
 
-yfinance-backed financial statement tools (income statement, balance sheet, cash flow), a data-quality
-report, market data, a ratio engine and a valuation module (scenario DCF + peer multiples), all with Pydantic schemas for LLM tool calling.
+Give it a stock ticker and it returns an investment brief: financial health, news sentiment, risk and valuation from four
+analyst agents, combined by a fifth that has to explain where they disagree. Built with AWS Strands and Claude Sonnet 4.6
+on Amazon Bedrock. The output is general information, not investment advice.
+
+**The problem it tackles:** an LLM can write a convincing stock report full of wrong numbers. Here code does the
+arithmetic, the model reads and reasons, and code then checks what the model produced.
+
+```mermaid
+flowchart LR
+    T[Ticker] --> D["Data: yfinance, Tavily"]
+    D --> C["Code: statements, ratios,<br/>DCF, peer multiples"]
+    C --> F[Financial health]
+    D --> N[News sentiment]
+    C --> R[Risk]
+    C --> V[Valuation]
+    F & N & R & V --> S[Synthesis]
+    S --> B[Investment brief]
+```
+
+## Design decisions
+
+| Decision | Why |
+|---|---|
+| Code computes the figures; the brief cites them as references that code fills in | The model does not have to retype or recalculate numbers |
+| Code sets the valuation rating from fixed bands (±10% and ±25% of fair value against price) | The same numbers give the same rating, and the agent's own view is shown beside it |
+| A missing value means "not reported", never zero | A data gap must not look like a fact |
+| News is treated as untrusted input | Cited links are checked against tool output, and instruction-like text is left out of the score |
+| Banks, insurers and REITs skip the DCF and are marked low confidence | A standard cash-flow model does not suit them |
+| Peer sets are saved per ticker and can be edited by hand | Ratings are sensitive to peers, so the choice should be visible and stable |
+| Plain Python thread pool instead of Strands Graph, which I tried and reverted | The workflow is fixed: four independent analyses, then one synthesis |
+| One failed analyst does not stop the run (at least two must succeed) | A partial brief with lower confidence is more useful than none |
+
+## Evaluation
+
+In the latest run (12 US and international companies, one run each), all 12 briefs completed, with no broken code
+invariants and no ungrounded figures, at about $0.46 and 128 seconds per brief.
+
+These checks measure reliability and grounding, not whether a rating is right. The prose around a correct figure can
+still be wrong, and rating stability has not been measured since code took over the valuation rating.
+Peer choice matters a lot: TCS.NS moved from significantly undervalued to fairly valued when mostly mid-cap peers were
+replaced with large-cap ones. Details are in [What the evaluation found](#what-the-evaluation-found-and-what-changed).
+
+## Data layer and command line
+
+Financial statements, a data-quality report, market data, a ratio engine and a valuation module (scenario DCF and peer
+multiples), with Pydantic schemas for LLM tool calling.
 
 ```bash
 uv sync                                   # create .venv and install deps (incl. dev group)
@@ -233,3 +277,68 @@ runs that were already paid for. Sections added after the first version:
 
 Every run now records the versions it ran with (python, strands-agents, yfinance, pydantic). Runs saved before these additions show
 `n/a` for what they did not record (usage, search query and filtered count, environment).
+
+
+## What the evaluation found, and what changed
+
+The harness runs 12 tickers across several markets and company types and measures reliability, cost, grounding of figures, consistency rules and stability of ratings. **It does not measure whether a rating is right.**
+
+Three full runs are compared here. A fourth (v2) is left out because its news calls failed and no valuation got a rating.
+
+| | First run | Second run (v3) | Latest run (v4) |
+|---|---|---|---|
+| Repeats per ticker | 3 | 3 | 1 |
+| Briefs completed | 36 of 36 | 31 of 36 | 12 of 12 |
+| Briefs with ungrounded figures, as run | 34 (94%) | 0 | 0 |
+| Briefs with invariant violations | 0 | 0 | 0 |
+| Tickers with the same valuation rating on every repeat | 58% of 12 | 70% of 10 | not measured |
+| Runs rated overvalued (either degree) | 28 of 36 | 19 of 28 rated | 8 of 12 |
+| Median DCF result vs. market price | -54% | -28% | -31% |
+| Mean model cost per brief | not recorded | $0.55 | $0.46 |
+| Mean time per brief | 120 s | 128 s | 128 s |
+
+The five incomplete briefs in v3 came from model throttling and the daily token quota. The runs used different market data, code and coverage, so treat differences as indicative, not as controlled comparisons.
+
+### Found by the first run
+
+**Ungrounded figures were mostly a bug in the checker.** It searched JSON in which `₹`, `€` and `£` had been escaped, and did not match "billion" with "B". Re-checking the same saved briefs with today's checker leaves 7 of 36 flagged instead of 34. For the rest, the synthesis agent now writes figure references such as `{F12}`, code fills in the values, and there is one repair attempt.
+
+**Unstable ratings had several causes.**
+
+* Some runs valued a different listing (a US ADR instead of the London share). Results for any other ticker are now ignored.
+* The agent chose different peers each time. Its first peer set is now saved and reused.
+* Identical numbers could get different ratings. Code now sets the valuation rating from fixed bands, and the agent's view is kept as commentary.
+
+**The DCF was very conservative.** It now uses a 10-year horizon for companies growing faster than the terminal rate, and terminal growth that depends on the currency. Assumptions were deliberately not tuned to match market prices.
+
+### Found after that, and fixed before v4
+
+| Problem | Change |
+|---|---|
+| Yahoo renamed revenue, EPS, share counts and EBITDA, which silently emptied every valuation | Upgraded `yfinance`; EBITDA is rebuilt from EBIT plus depreciation and amortisation |
+| Reporting an analyst's price-target cut was flagged as advice | Only advice in the brief's own voice is flagged (no such flags in v4) |
+| A bank (JPM) was rated with methods that don't fit it | No DCF for banks, insurers and REITs; banks and insurers are rated on P/E, with P/B shown for information; industrial cash-flow and liquidity ratios are blanked |
+| Extreme peer multiples could dominate a rating | Peer values above a cap, or more than 3x from the median, are dropped and listed |
+| ADRs and London listings could not be valued | Currency conversion, pence handling, and discount-rate inputs for EUR, JPY and TWD |
+| The reverse DCF was empty at exactly 2% terminal growth | Fixed a floating-point rounding error |
+| A correct ADR share ratio was described to agents as unreliable data | Reworded the warning |
+| A brief attached one valuation's upside to another figure, and called pence pounds | Code supplies each figure's own gap; prompts keep the pence unit |
+
+### What v4 shows
+
+* All 12 tickers produced a brief and a valuation rating, including TSM and AZN.L.
+* Confidence is usually low: 9 of 12 briefs. In six, the peer multiples imply prices more than 2x apart (5x for Toyota).
+* The lean towards "overvalued" remains. The DCF was below the market price for all nine companies that had one, and the price typically implies a discount rate about 1.6 percentage points lower than the model's.
+* The DCF is not the whole explanation: the median peer result was also 14% below the price.
+* The code's valuation rating and the analyst's own view agreed in 9 briefs, differed by one notch in 2 and by more in 1.
+* A brief costs about $0.46 in model tokens. Data API costs are not included.
+
+### Known limitations
+
+* **A correct figure can sit inside a wrong claim.** Reading individual briefs turned up statements that the grounding check passed: a margin said to exceed a level in every year when it had not, $51.2B described as more than $57.0B, and a company with overseas fabs described as manufacturing only in Taiwan.
+* **Ratings depend heavily on the peer set.** In a spot check, changing TSM's peers moved it from significantly overvalued to fairly valued.
+* **Some ratings average very different answers.** TCS.NS was rated "significantly undervalued" in v4 from a DCF 7% below the price and peers 61% above it; the analyst's own view is fairly valued. Its peer set was mostly mid-cap companies on higher multiples, and has since been replaced with large-cap Indian IT services companies; it is rated "fairly valued" after re-evaluation with this peer set.
+* **Stability of the current version is unmeasured.** v4 ran each ticker once, and the v3 figures predate code-set ratings.
+* **Bank analysis is shallow.** Regulatory capital ratios are not available, and rising debt can still be listed as a risk. The insurer and REIT handling was not exercised by these tickers.
+* **News coverage is thin for some markets.** TCS.NS had 3 scored articles and RELIANCE.NS 5.
+* Currency conversion applies today's rate to all forecast years.
